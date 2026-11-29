@@ -215,9 +215,16 @@ namespace ErrorReportLauncher
             _countBox.Muted = Popup.Infinite;
             _outputCheck.Checked = Popup.OutputResult;
             _outputName.Value = Popup.OutputName;
-            _outputName.Enabled = Popup.OutputResult;
-            _outputName.Muted = !Popup.OutputResult;
+            SetOutputEnabled(true);
             _updating = false;
+        }
+
+        public void SetOutputEnabled(bool enabled)
+        {
+            _outputCheck.Enabled = enabled;
+            bool editName = enabled && Popup.OutputResult;
+            _outputName.Enabled = editName;
+            _outputName.Muted = !editName;
         }
 
         private void OutputCheckChanged(object? sender, EventArgs e)
@@ -234,8 +241,7 @@ namespace ErrorReportLauncher
                 Popup.OutputName = "result" + (_index + 1);
             }
             _outputName.Value = Popup.OutputName;
-            _outputName.Enabled = Popup.OutputResult;
-            _outputName.Muted = !Popup.OutputResult;
+            SetOutputEnabled(_outputCheck.Enabled);
             _updating = false;
             Changed?.Invoke(this, EventArgs.Empty);
         }
