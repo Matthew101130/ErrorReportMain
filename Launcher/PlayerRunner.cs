@@ -62,32 +62,27 @@ namespace ErrorReportLauncher
         {
             try
             {
-                string logFolder = ResolveLogFolder(config);
-                if (string.IsNullOrWhiteSpace(logFolder))
-                {
-                    throw new InvalidOperationException("日志文件夹为空。");
-                }
-
-                Directory.CreateDirectory(logFolder);
-                EnsureModule(config);
-
                 List<PopupDefinition> popups = config.Popups.Count > 0
                     ? config.Popups
                     : new List<PopupDefinition> { config };
-                ValidatePopups(popups);
+                bool writeLog = !popups.Exists(popup => popup.Infinite);
+                ValidatePopups(popups, writeLog);
 
-                string logPath = CreateLogPath(logFolder);
-                WriteLogHeader(logPath, popups.Count);
+                EnsureModule(config);
+                string? logPath = writeLog ? StartLog(config, popups.Count) : null;
                 var outputVectors = new List<KeyValuePair<string, List<int>>>();
 
                 for (int popupIndex = 0; popupIndex < popups.Count; popupIndex++)
                 {
                     PopupDefinition popup = popups[popupIndex];
                     int iteration = 0;
-                    var outputValues = new List<int>();
-                    while (popup.Infinite || iteration < Math.Max(1, popup.RepeatCount))
+                    var outputValues = logPath is not null && popup.OutputResult ? new List<int>() : null;
+                    while (popup.Infinite || iteration < popup.RepeatCount)
                     {
-                        iteration++;
+                        if (!popup.Infinite)
+                        {
+                            iteration++;
+                        }
                         int result = -2;
                         string? error = null;
                         try
@@ -99,8 +94,11 @@ namespace ErrorReportLauncher
                             error = ex.ToString();
                         }
 
-                        AppendLogEntry(
-                            logPath, popup, popupIndex + 1, popups.Count, iteration, result, error);
+                        if (logPath is not null)
+                        {
+                            AppendLogEntry(
+                                logPath, popup, popupIndex + 1, popups.Count, iteration, result, error);
+                        }
 
                         if (error is not null)
                         {
@@ -112,10 +110,10 @@ namespace ErrorReportLauncher
                             return;
                         }
 
-                        outputValues.Add(result);
+                        outputValues?.Add(result);
                     }
 
-                    if (popup.OutputResult)
+                    if (logPath is not null && outputValues is not null)
                     {
                         AppendOutputVector(logPath, popup.OutputName, outputValues);
                         outputVectors.Add(
@@ -123,7 +121,10 @@ namespace ErrorReportLauncher
                     }
                 }
 
-                WriteVectorFile(logPath, outputVectors);
+                if (logPath is not null)
+                {
+                    WriteVectorFile(logPath, outputVectors);
+                }
             }
             catch (Exception ex)
             {
@@ -153,7 +154,7 @@ namespace ErrorReportLauncher
             };
         }
 
-        private static void ValidatePopups(IReadOnlyList<PopupDefinition> popups)
+        private static void ValidatePopups(IReadOnlyList<PopupDefinition> popups, bool writeLog)
         {
             if (popups.Count == 0)
             {
@@ -172,27 +173,25 @@ namespace ErrorReportLauncher
                     throw new InvalidOperationException(
                         "无限循环弹窗必须是最后一个；它后面的弹窗永远不会执行。");
                 }
-                if (popup.OutputResult && popup.Infinite)
-                {
-                    throw new InvalidOperationException(
-                        "无限循环弹窗不会结束，不能输出结果。");
-                }
-                if (popup.OutputResult && string.IsNullOrWhiteSpace(popup.OutputName))
+                if (writeLog && popup.OutputResult && string.IsNullOrWhiteSpace(popup.OutputName))
                 {
                     throw new InvalidOperationException("输出 vector 名称不能为空。");
                 }
             }
         }
 
-        private static string ResolveLogFolder(PlayerConfig config)
+        private static string StartLog(PlayerConfig config, int popupCount)
         {
-            if (config.UseRuntimeFolder)
+            string logFolder = config.UseRuntimeFolder ? AppContext.BaseDirectory : config.LogFolder;
+            if (string.IsNullOrWhiteSpace(logFolder))
             {
-                // 日志跟随播放器自身所在的文件夹。
-                return AppContext.BaseDirectory;
+                throw new InvalidOperationException("日志文件夹为空。");
             }
 
-            return config.LogFolder ?? string.Empty;
+            Directory.CreateDirectory(logFolder);
+            string logPath = CreateLogPath(logFolder);
+            WriteLogHeader(logPath, popupCount);
+            return logPath;
         }
 
         private static void EnsureModule(PlayerConfig config)
@@ -362,9 +361,7 @@ namespace ErrorReportLauncher
                     break;
             }
 
-            builder.AppendLine(popup.Infinite
-                ? $"Repeat: {iteration}/∞"
-                : $"Repeat: {iteration}/{Math.Max(1, popup.RepeatCount)}");
+            builder.AppendLine($"Repeat: {iteration}/{popup.RepeatCount}");
             builder.AppendLine($"User Choice: {result}");
             if (!string.IsNullOrEmpty(error))
             {

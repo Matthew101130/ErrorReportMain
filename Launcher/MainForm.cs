@@ -15,6 +15,7 @@ namespace ErrorReportLauncher
         private readonly TableLayoutPanel _header = new TableLayoutPanel();
         private readonly Button _addButton = new Button();
         private readonly Button _generateButton = new Button();
+        private readonly Label _logFolderLabel = new Label();
         private readonly RoundedTextBox _logFolder = new RoundedTextBox();
         private readonly CheckBox _useRuntimeFolder = new CheckBox();
         private readonly Button _browseButton = new Button();
@@ -178,13 +179,11 @@ namespace ErrorReportLauncher
             logPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(44)));
             logPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(220)));
             logPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, S(34)));
-            logPanel.Controls.Add(new Label
-            {
-                Text = "日志文件夹",
-                Dock = DockStyle.Fill,
-                TextAlign = ContentAlignment.MiddleLeft,
-                Margin = new Padding(0),
-            }, 0, 0);
+            _logFolderLabel.Text = "日志文件夹";
+            _logFolderLabel.Dock = DockStyle.Fill;
+            _logFolderLabel.TextAlign = ContentAlignment.MiddleLeft;
+            _logFolderLabel.Margin = new Padding(0);
+            logPanel.Controls.Add(_logFolderLabel, 0, 0);
             _logFolder.Dock = DockStyle.Fill;
             _logFolder.Margin = new Padding(0, 0, S(8), 0);
             logPanel.Controls.Add(_logFolder, 1, 0);
@@ -387,6 +386,15 @@ namespace ErrorReportLauncher
         private void UpdateStatus()
         {
             int infiniteIndex = _popups.FindIndex(popup => popup.Infinite);
+            bool writeLog = infiniteIndex < 0;
+            _logFolderLabel.Enabled = writeLog;
+            _useRuntimeFolder.Enabled = writeLog;
+            UpdateLogFolderEnabledState();
+            foreach (PopupRowControl row in _rows)
+            {
+                row.SetOutputEnabled(writeLog);
+            }
+
             if (infiniteIndex >= 0 && infiniteIndex != _popups.Count - 1)
             {
                 _statusLabel.Text = "错误：无限循环弹窗必须是最后一个。";
@@ -395,7 +403,9 @@ namespace ErrorReportLauncher
             }
 
             _statusLabel.ForeColor = Color.DimGray;
-            _statusLabel.Text = $"{_popups.Count} 个弹窗";
+            _statusLabel.Text = writeLog
+                ? $"{_popups.Count} 个弹窗"
+                : $"{_popups.Count} 个弹窗（无限循环，日志已禁用）";
         }
 
         private void RowsPanelDragOver(object? sender, DragEventArgs e)
@@ -442,9 +452,10 @@ namespace ErrorReportLauncher
 
         private void UpdateLogFolderEnabledState()
         {
-            bool runtimeFolder = _useRuntimeFolder.Checked;
-            _logFolder.Enabled = !runtimeFolder;
-            _browseButton.Enabled = !runtimeFolder;
+            bool chooseFolder = _useRuntimeFolder.Enabled && !_useRuntimeFolder.Checked;
+            _logFolder.Enabled = chooseFolder;
+            _logFolder.Muted = !chooseFolder;
+            _browseButton.Enabled = chooseFolder;
         }
 
         private void BrowseLogFolder()
@@ -461,9 +472,8 @@ namespace ErrorReportLauncher
             }
         }
 
-        private List<string>? GetValidatedOutputNames()
+        private bool ValidateOutputNames()
         {
-            var names = new List<string>();
             var seen = new HashSet<string>(StringComparer.Ordinal);
             for (int i = 0; i < _popups.Count; i++)
             {
@@ -472,17 +482,6 @@ namespace ErrorReportLauncher
                 {
                     continue;
                 }
-                if (popup.Infinite)
-                {
-                    MessageBox.Show(
-                        this,
-                        $"第 {i + 1} 个弹窗是无限循环，永远不会结束，不能输出结果。",
-                        "ErrorReportMain",
-                        MessageBoxButtons.OK,
-                        MessageBoxIcon.Warning);
-                    return null;
-                }
-
                 string outputName = popup.OutputName.Trim();
                 if (!IsValidCppIdentifier(outputName))
                 {
@@ -493,7 +492,7 @@ namespace ErrorReportLauncher
                         "ErrorReportMain",
                         MessageBoxButtons.OK,
                         MessageBoxIcon.Warning);
-                    return null;
+                    return false;
                 }
                 if (!seen.Add(outputName))
                 {
@@ -503,12 +502,74 @@ namespace ErrorReportLauncher
                         "ErrorReportMain",
                         MessageBoxButtons.OK,
                         MessageBoxIcon.Warning);
-                    return null;
+                    return false;
                 }
                 popup.OutputName = outputName;
-                names.Add(outputName);
             }
-            return names;
+            return true;
+        }
+
+        private string? GetLogFolderForGeneration()
+        {
+            string logFolder = _logFolder.Value.Trim();
+            if (!_useRuntimeFolder.Checked)
+            {
+                if (logFolder.Length == 0)
+                {
+                    MessageBox.Show(this, "请填写日志文件夹。", "ErrorReportMain",
+                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return null;
+                }
+
+                try
+                {
+                    logFolder = Path.GetFullPath(logFolder);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(this, "日志文件夹路径无效：\n" + ex.Message, "ErrorReportMain",
+                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return null;
+                }
+
+                if (!Directory.Exists(logFolder))
+                {
+                    DialogResult create = MessageBox.Show(
+                        this,
+                        $"日志文件夹不存在：\n{logFolder}\n\n是否创建？",
+                        "ErrorReportMain",
+                        MessageBoxButtons.YesNo,
+                        MessageBoxIcon.Question);
+                    if (create != DialogResult.Yes)
+                    {
+                        return null;
+                    }
+                    try
+                    {
+                        Directory.CreateDirectory(logFolder);
+                    }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show(this, "无法创建日志文件夹：\n" + ex.Message, "ErrorReportMain",
+                            MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        return null;
+                    }
+                }
+            }
+            else
+            {
+                try
+                {
+                    logFolder = logFolder.Length > 0
+                        ? Path.GetFullPath(logFolder)
+                        : GetDefaultLogFolder();
+                }
+                catch (Exception)
+                {
+                    logFolder = GetDefaultLogFolder();
+                }
+            }
+            return logFolder;
         }
 
         private void GenerateExecutable()
@@ -547,69 +608,16 @@ namespace ErrorReportLauncher
                 }
             }
 
-            List<string>? outputNames = GetValidatedOutputNames();
-            if (outputNames is null)
+            bool writeLog = infiniteIndex < 0;
+            if (writeLog && !ValidateOutputNames())
             {
                 return;
             }
 
-            string logFolder = _logFolder.Value.Trim();
-            if (!_useRuntimeFolder.Checked)
+            string? logFolder = writeLog ? GetLogFolderForGeneration() : string.Empty;
+            if (logFolder is null)
             {
-                if (logFolder.Length == 0)
-                {
-                    MessageBox.Show(this, "请填写日志文件夹。", "ErrorReportMain",
-                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                    return;
-                }
-
-                try
-                {
-                    logFolder = Path.GetFullPath(logFolder);
-                }
-                catch (Exception ex)
-                {
-                    MessageBox.Show(this, "日志文件夹路径无效：\n" + ex.Message, "ErrorReportMain",
-                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                    return;
-                }
-
-                if (!Directory.Exists(logFolder))
-                {
-                    DialogResult create = MessageBox.Show(
-                        this,
-                        $"日志文件夹不存在：\n{logFolder}\n\n是否创建？",
-                        "ErrorReportMain",
-                        MessageBoxButtons.YesNo,
-                        MessageBoxIcon.Question);
-                    if (create != DialogResult.Yes)
-                    {
-                        return;
-                    }
-                    try
-                    {
-                        Directory.CreateDirectory(logFolder);
-                    }
-                    catch (Exception ex)
-                    {
-                        MessageBox.Show(this, "无法创建日志文件夹：\n" + ex.Message, "ErrorReportMain",
-                            MessageBoxButtons.OK, MessageBoxIcon.Error);
-                        return;
-                    }
-                }
-            }
-            else
-            {
-                try
-                {
-                    logFolder = logFolder.Length > 0
-                        ? Path.GetFullPath(logFolder)
-                        : GetDefaultLogFolder();
-                }
-                catch (Exception)
-                {
-                    logFolder = GetDefaultLogFolder();
-                }
+                return;
             }
 
             string? dllPath = FindDllPath();
@@ -662,7 +670,7 @@ namespace ErrorReportLauncher
                 {
                     Function = first.Function,
                     LogFolder = logFolder,
-                    UseRuntimeFolder = _useRuntimeFolder.Checked,
+                    UseRuntimeFolder = writeLog && _useRuntimeFolder.Checked,
                     Popups = _popups.Select(popup => popup.Clone()).ToList(),
                 };
                 Generator.Generate(Application.ExecutablePath, dllPath, dialog.FileName, config);
