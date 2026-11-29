@@ -11,10 +11,12 @@
     <AssemblyName>ErrorReportLauncher</AssemblyName>
     <RootNamespace>ErrorReportLauncher</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\Launcher.ico</ApplicationIcon>
     <GenerateSupportedRuntime>false</GenerateSupportedRuntime>
   </PropertyGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="$(ApplicationIcon)" LogicalName="$(RootNamespace).Assets.Launcher.ico" />
     <EmbeddedResource Include="CppFlow\*" LogicalName="CppFlow/%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\pch.h;..\framework.h;..\LICENSE" LogicalName="CppFlow/%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\src\**\*.cpp" Exclude="..\src\dllmain.cpp"

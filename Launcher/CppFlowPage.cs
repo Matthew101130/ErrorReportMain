@@ -22,7 +22,9 @@ namespace ErrorReportLauncher
         private readonly Button _refresh = new Button();
         private readonly Button _restoreTemplate = new Button();
         private readonly Button _clearCode = new Button();
+        private readonly Button _exportPackage;
         private readonly TextBox _compiler = new TextBox();
+        private readonly Label _compilerHint = NewLabel(string.Empty);
         private readonly Label _status = new Label();
         private readonly LinkLabel _details = new LinkLabel { Text = "查看详情", AutoSize = true, Visible = false };
         private readonly Button _probe = new Button();
@@ -32,10 +34,13 @@ namespace ErrorReportLauncher
         private string _detailsText = string.Empty;
         private string? _detailsHeading;
         private string? _detailsExplanation;
+        private string _defaultTemplate = string.Empty;
         private string _draft = string.Empty;
         private string? _package;
-        private bool _isTemplate = true;
         private bool _loadingCode;
+        private bool _compiling;
+
+        private bool IsDefaultTemplate => _source.TextLength == 0 && _draft == _defaultTemplate;
 
         public CppFlowPage(IReadOnlyList<PopupDefinition> popups, Action add, Action<int> edit, Action<int> delete)
         {
@@ -97,10 +102,12 @@ namespace ErrorReportLauncher
             left.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             left.Controls.Add(SectionHeader("弹窗列表", "点「编辑」可修改调用名"), 0, 0);
             left.Controls.Add(_grid, 0, 1);
-            var editButtons = NewButtons(
-                NewButton("＋ 添加弹窗", add),
-                NewButton("编辑", () => ApplyToSelected(edit)),
-                NewButton("删除", () => ApplyToSelected(delete)));
+            var editPopup = NewButton("编辑", () => ApplyToSelected(edit));
+            var deletePopup = NewButton("删除", () => ApplyToSelected(delete));
+            editPopup.Enabled = deletePopup.Enabled = false;
+            _grid.SelectionChanged += (_, _) =>
+                editPopup.Enabled = deletePopup.Enabled = _grid.SelectedRows.Count > 0;
+            var editButtons = NewButtons(NewButton("＋ 添加弹窗", add), editPopup, deletePopup);
             left.Controls.Add(editButtons, 0, 2);
 
             var right = NewSection();
@@ -156,7 +163,8 @@ namespace ErrorReportLauncher
                     RestoreTemplate();
                 }
             };
-            right.Controls.Add(NewButtons(NewButton("导出 C++ 源码包…", ExportPackage), _restoreTemplate, _clearCode), 0, 3);
+            _exportPackage = NewButton("导出 C++ 源码包…", ExportPackage);
+            right.Controls.Add(NewButtons(_exportPackage, _restoreTemplate, _clearCode), 0, 3);
 
             var content = _content = NewPanel(2);
             content.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
@@ -183,12 +191,11 @@ namespace ErrorReportLauncher
             AddPathRow(paths, 2, "编译器目录", _compiler,
                 NewButtons(NewButton("选目录…", SelectCompilerFolder), NewButton("选 g++.exe…", SelectCompilerFile)));
 
-            var testHint = NewLabel("测试编译环境：试编译一个内置小程序，检查编译器、头文件、库和链接器。");
-            testHint.ForeColor = MutedInk;
-            testHint.Margin = new Padding(3, 5, 3, 0);
+            _compilerHint.ForeColor = MutedInk;
+            _compilerHint.Margin = new Padding(3, 5, 3, 0);
             paths.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            paths.Controls.Add(testHint, 0, 3);
-            paths.SetColumnSpan(testHint, 3);
+            paths.Controls.Add(_compilerHint, 0, 3);
+            paths.SetColumnSpan(_compilerHint, 3);
 
             _probe.Text = "测试编译环境";
             StyleButton(_probe);
@@ -196,6 +203,7 @@ namespace ErrorReportLauncher
             _build.Text = "编译生成 EXE…";
             StyleButton(_build, primary: true);
             _build.Click += async (_, _) => await RunCompilerAsync(testOnly: false);
+            _compiler.TextChanged += (_, _) => UpdateActions();
 
             var root = NewPage();
             root.Controls.Add(content, 0, 0);
@@ -207,7 +215,7 @@ namespace ErrorReportLauncher
             root.Controls.Add(NewFooter(_status, _details, NewButtons(_probe, _build)), 0, 2);
             SetStatus("可直接编辑简短流程，或导入 C++ 文件。");
             Controls.Add(root);
-            UpdateCodeButtons();
+            UpdateActions();
             ApplyDpi(1F);
         }
 
@@ -235,14 +243,15 @@ namespace ErrorReportLauncher
             {
                 _grid.CurrentCell = _grid.Rows[Math.Min(selectedIndex, _grid.Rows.Count - 1)].Cells[0];
             }
-            RefreshTemplate();
-        }
-
-        private void RefreshTemplate()
-        {
-            if (_isTemplate)
+            bool followingTemplate = IsDefaultTemplate;
+            _defaultTemplate = NormalizeCode(CppFlowProject.GenerateTemplate(_popups.Select(popup => popup.CallName)));
+            if (followingTemplate)
             {
-                DisplayCode(CppFlowProject.GenerateTemplate(_popups.Select(popup => popup.CallName)));
+                DisplayCode(_defaultTemplate);
+            }
+            else
+            {
+                UpdateActions();
             }
         }
 
@@ -252,18 +261,22 @@ namespace ErrorReportLauncher
             {
                 return;
             }
-            _isTemplate = false;
-            _draft = _template.Text;
-            UpdateCodeButtons();
+            _draft = NormalizeCode(_template.Text);
             if (_draft.Length > EditorLimit)
             {
                 DisplayCode(_draft);
             }
+            else
+            {
+                UpdateActions();
+            }
         }
+
+        private static string NormalizeCode(string code) => code.Replace("\r\n", "\n").Replace('\r', '\n');
 
         private void DisplayCode(string code)
         {
-            _draft = code.Replace("\r\n", "\n").Replace('\r', '\n');
+            _draft = NormalizeCode(code);
             bool truncated = _draft.Length > EditorLimit;
             int visibleLength = truncated ? EditorLimit : _draft.Length;
             if (truncated && char.IsHighSurrogate(_draft[visibleLength - 1]) && char.IsLowSurrogate(_draft[visibleLength]))
@@ -279,7 +292,7 @@ namespace ErrorReportLauncher
                 _template.ReadOnly = truncated;
                 _template.ClearUndo();
                 _codeWarning.Visible = truncated;
-                UpdateCodeButtons();
+                UpdateActions();
             }
             finally
             {
@@ -287,18 +300,40 @@ namespace ErrorReportLauncher
             }
         }
 
-        private void UpdateCodeButtons()
+        private void UpdateActions()
         {
             bool imported = _source.TextLength > 0;
+            bool hasDefinitions = _package is not null || _popups.Count > 0;
+            bool hasCompiler = !string.IsNullOrWhiteSpace(_compiler.Text);
+            bool hasCode = !string.IsNullOrWhiteSpace(_draft);
             _refresh.Enabled = imported;
-            _restoreTemplate.Enabled = !_isTemplate;
+            _restoreTemplate.Enabled = !IsDefaultTemplate;
             _clearCode.Enabled = _draft.Length > 0 || imported;
+            _exportPackage.Enabled = hasDefinitions;
+            _probe.Enabled = !_compiling && hasCompiler;
+            _build.Enabled = !_compiling && hasCompiler && hasDefinitions && hasCode;
+
+            if (!hasCompiler)
+            {
+                _compilerHint.Text = "请先选择 MinGW-w64 目录或 g++.exe，再测试编译环境或生成 EXE。";
+            }
+            else if (!hasDefinitions)
+            {
+                _compilerHint.Text = "添加弹窗或导入完整源码包中的流程文件后，可导出源码包或生成 EXE。";
+            }
+            else if (!hasCode)
+            {
+                _compilerHint.Text = "填写或导入流程代码后，即可编译生成 EXE。";
+            }
+            else
+            {
+                _compilerHint.Text = "测试编译环境：试编译一个内置小程序，检查编译器、头文件、库和链接器。";
+            }
         }
 
         private void ClearCode()
         {
             DetachSource();
-            _isTemplate = false;
             DisplayCode(string.Empty);
             SetStatus("已清空，可以从头编写流程。");
             _template.Focus();
@@ -306,9 +341,9 @@ namespace ErrorReportLauncher
 
         private void ApplyToSelected(Action<int> action)
         {
-            if (_grid.CurrentRow is DataGridViewRow row)
+            if (_grid.SelectedRows.Count > 0)
             {
-                action(row.Index);
+                action(_grid.SelectedRows[0].Index);
             }
         }
 
@@ -350,8 +385,7 @@ namespace ErrorReportLauncher
         private void RestoreTemplate()
         {
             DetachSource();
-            _isTemplate = true;
-            RefreshTemplate();
+            DisplayCode(_defaultTemplate);
             SetStatus("已恢复生成的模板。");
         }
 
@@ -374,7 +408,6 @@ namespace ErrorReportLauncher
                 string? package = CppFlowProject.FindPackage(path);
                 _source.Text = path;
                 _package = package;
-                _isTemplate = false;
                 DisplayCode(code);
                 SetStatus(refreshed ? "已重新读取原文件。" : "已导入。框内编辑仅用于本次编译或导出。", path);
             }
@@ -473,7 +506,9 @@ namespace ErrorReportLauncher
 
         private void SetCompiling(bool busy)
         {
-            _content.Enabled = _paths.Enabled = _probe.Enabled = _build.Enabled = !busy;
+            _compiling = busy;
+            _content.Enabled = _paths.Enabled = !busy;
+            UpdateActions();
         }
 
         private void SetStatus(string message, string? details = null, bool error = false,
@@ -489,12 +524,14 @@ namespace ErrorReportLauncher
 
         private void ShowDetails()
         {
-            float scale = DpiHelper.GetScale(FindForm()?.Handle ?? Handle);
+            var owner = FindForm();
+            float scale = DpiHelper.GetScale(owner?.Handle ?? Handle);
             int Pixels(int value) => (int)Math.Round(value * scale);
             bool hasDiagnostics = _detailsText.Length > 0;
             using var dialog = new Form
             {
                 Text = _status.Text, StartPosition = FormStartPosition.CenterParent, ShowInTaskbar = false,
+                Icon = owner?.Icon,
                 MinimizeBox = false, MaximizeBox = false, Font = Font,
                 AutoScaleMode = AutoScaleMode.None, BackColor = Canvas, ForeColor = Ink,
                 FormBorderStyle = hasDiagnostics ? FormBorderStyle.Sizable : FormBorderStyle.FixedDialog,

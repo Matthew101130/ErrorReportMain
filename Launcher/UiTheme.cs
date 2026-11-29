@@ -24,6 +24,7 @@ namespace ErrorReportLauncher
         public static readonly Color MutedInk = UseSystemColors ? SystemColors.WindowText : Color.FromArgb(77, 91, 110);
         public static readonly Color Accent = UseSystemColors ? SystemColors.Highlight : Color.FromArgb(0, 90, 178);
         public static readonly Color Line = UseSystemColors ? SystemColors.ControlDark : Color.FromArgb(211, 220, 231);
+        private static readonly Color DisabledButtonBackground = Color.FromArgb(237, 241, 246);
 
         public static TableLayoutPanel NewPanel(int columns)
         {
@@ -100,10 +101,16 @@ namespace ErrorReportLauncher
                 return;
             }
             button.FlatStyle = FlatStyle.Flat;
-            button.FlatAppearance.BorderColor = primary ? Accent : Line;
             button.FlatAppearance.MouseOverBackColor = primary ? Color.FromArgb(0, 74, 147) : Canvas;
-            button.BackColor = primary ? Accent : SystemColors.Window;
-            button.ForeColor = primary ? Color.White : Ink;
+            button.EnabledChanged += (_, _) => UpdateColors();
+            UpdateColors();
+
+            void UpdateColors()
+            {
+                button.FlatAppearance.BorderColor = button.Enabled && primary ? Accent : Line;
+                button.BackColor = button.Enabled ? (primary ? Accent : SystemColors.Window) : DisabledButtonBackground;
+                button.ForeColor = button.Enabled ? (primary ? Color.White : Ink) : SystemColors.GrayText;
+            }
         }
 
         public static FlowLayoutPanel NewButtons(params Control[] buttons)

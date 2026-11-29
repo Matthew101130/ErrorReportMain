@@ -165,9 +165,8 @@ namespace ErrorReportLauncher
             _buttonsPanel.AutoSize = true;
             _buttonsPanel.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             _buttonsPanel.WrapContents = true;
-            _buttonsPanel.Dock = DockStyle.Fill;
+            _buttonsPanel.Anchor = AnchorStyles.Left | AnchorStyles.Right;
             _buttonsPanel.Margin = new Padding(0);
-            _buttonsPanel.MinimumSize = new Size(0, 30);
 
             string[] buttonLabels = { "确定", "取消", "是", "否", "重试", "忽略", "中止", "继续" };
             _buttonChecks = new CheckBox[buttonLabels.Length];
@@ -177,7 +176,7 @@ namespace ErrorReportLauncher
                 {
                     Text = buttonLabels[i],
                     AutoSize = true,
-                    Margin = new Padding(0, 0, 16, 4),
+                    Margin = new Padding(0, 2, 16, 2),
                 };
                 checkBox.CheckedChanged += (_, _) => UpdatePreview();
                 _buttonsPanel.Controls.Add(checkBox);
@@ -530,7 +529,7 @@ namespace ErrorReportLauncher
                     AddRow("标题", _customTitle);
                     AddRow("正文", _customText, 74);
                     AddRow("图标", _customIcon);
-                    AddRow("按钮", _buttonsPanel, 64);
+                    AddRow("按钮", _buttonsPanel, height: null);
                     AddRow("自定义按钮", _customButtonSpec);
                     AddRow("选项", _hideClose);
                     break;
@@ -556,10 +555,12 @@ namespace ErrorReportLauncher
 
         private int S(int value) => (int)Math.Round(value * _scale);
 
-        private void AddRow(string label, Control control, int height = 36)
+        private void AddRow(string label, Control control, int? height = 36)
         {
             int row = _paramsTable.RowCount++;
-            _paramsTable.RowStyles.Add(new RowStyle(SizeType.Absolute, S(height)));
+            _paramsTable.RowStyles.Add(height is int fixedHeight
+                ? new RowStyle(SizeType.Absolute, S(fixedHeight))
+                : new RowStyle(SizeType.AutoSize));
 
             var caption = NewLabel(label);
             caption.ForeColor = MutedInk;
