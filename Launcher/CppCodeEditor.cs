@@ -28,7 +28,7 @@ namespace ErrorReportLauncher
             @"""(?:\\[^\r\n]|[^""\\\r\n])*(?:""|(?<unfinished>(?=\r?$)))|'(?:\\[^\r\n]|[^'\\\r\n])*(?:'|(?<unfinished>(?=\r?$)))))" +
             @"|(?<directive>^[ \t]*#[ \t]*\w+)" +
             @"|(?<number>\b(?:0[xX][0-9a-fA-F']+|0[bB][01']+|\d[\d']*(?:\.[\d']*)?(?:[eE][+-]?\d+)?)(?:[fFlLuU]+)?\b)" +
-            @"|(?<word>\b[A-Za-z_][A-Za-z_0-9]*\b)", RegexOptions.Multiline);
+            @"|(?<word>\b[A-Za-z_][A-Za-z_0-9]*\b)|(?<brace>[{}])", RegexOptions.Multiline);
 
         private static readonly HashSet<string> Keywords = new HashSet<string>((
             "alignas alignof asm auto bool break case catch char char8_t char16_t char32_t class concept const constexpr " +
@@ -279,7 +279,18 @@ namespace ErrorReportLauncher
         protected override void OnKeyPress(KeyPressEventArgs e)
         {
             base.OnKeyPress(e);
-            if (!e.Handled && !ReadOnly && !_composing && TryCompleteDelimiter(e.KeyChar))
+            if (e.Handled || ReadOnly || _composing)
+            {
+                return;
+            }
+
+            // Some input methods send a newline character without a separate Enter key event.
+            if (e.KeyChar == '\r' || e.KeyChar == '\n')
+            {
+                InsertIndentedLine();
+                e.Handled = true;
+            }
+            else if (TryCompleteDelimiter(e.KeyChar))
             {
                 e.Handled = true;
             }
@@ -312,12 +323,7 @@ namespace ErrorReportLauncher
             int start = SelectionStart;
             int end = start + SelectionLength;
             int first = LineStart(code, start);
-            int leading = first;
-            while (leading < start && (code[leading] == ' ' || code[leading] == '\t'))
-            {
-                leading++;
-            }
-            int indent = CountColumns(code, first, leading);
+            int indent = LeadingIndent(code, first, start);
             int previous = start - 1;
             while (previous >= first && (code[previous] == ' ' || code[previous] == '\t'))
             {
@@ -325,6 +331,10 @@ namespace ErrorReportLauncher
             }
             char close = previous >= first ? ClosingBracket(code[previous]) : '\0';
             bool opensBlock = close != '\0' && IsCodeAt(code, previous);
+            if (indent == 0)
+            {
+                indent = BlockIndentAt(code, opensBlock ? previous : start);
+            }
             if (opensBlock)
             {
                 while (end < code.Length && (code[end] == ' ' || code[end] == '\t'))
@@ -343,6 +353,48 @@ namespace ErrorReportLauncher
                 }
             }
             SelectedText = "\n" + new string(' ', opensBlock ? indent + TabColumns : indent);
+        }
+
+        private static int LeadingIndent(string code, int first, int end)
+        {
+            int leading = first;
+            while (leading < end && (code[leading] == ' ' || code[leading] == '\t'))
+            {
+                leading++;
+            }
+            return CountColumns(code, first, leading);
+        }
+
+        private static int BlockIndentAt(string code, int position)
+        {
+            var openings = new Stack<int>();
+            foreach (Match token in Tokens.Matches(code))
+            {
+                if (token.Index >= position)
+                {
+                    break;
+                }
+                if (!token.Groups["brace"].Success)
+                {
+                    continue;
+                }
+                if (token.Value[0] == '{')
+                {
+                    openings.Push(token.Index);
+                }
+                else if (openings.Count > 0)
+                {
+                    openings.Pop();
+                }
+            }
+            if (openings.Count == 0)
+            {
+                return 0;
+            }
+
+            int opening = openings.Peek();
+            return Math.Max(LeadingIndent(code, LineStart(code, opening), opening) + TabColumns,
+                openings.Count * TabColumns);
         }
 
         private bool TryCompleteDelimiter(char key)

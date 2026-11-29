@@ -169,8 +169,11 @@ namespace ErrorReportLauncher
             }
 
             Directory.CreateDirectory(logFolder);
-            string logPath = CreateLogPath(logFolder);
-            WriteLogHeader(logPath, popupCount);
+            DateTime timestamp = DateTime.Now;
+            using FileStream file = CreateLogFile(logFolder, timestamp, out string logPath);
+            using var writer = new StreamWriter(file, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+            writer.WriteLine($"Local Time: {timestamp:yyyy-MM-dd HH:mm:ss}");
+            writer.WriteLine($"Popup Count: {popupCount}");
             return logPath;
         }
 
@@ -275,23 +278,22 @@ namespace ErrorReportLauncher
             return builder.ToString();
         }
 
-        private static string CreateLogPath(string folder)
+        private static FileStream CreateLogFile(string folder, DateTime timestamp, out string path)
         {
-            string timestamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
-            string path = Path.Combine(folder, $"ErrorReport-{timestamp}.log");
-            for (int index = 1; File.Exists(path); index++)
+            string name = $"ErrorReport-{timestamp:yyyyMMdd-HHmmss}";
+            for (int index = 0; ; index++)
             {
-                path = Path.Combine(folder, $"ErrorReport-{timestamp}-{index}.log");
+                string suffix = index == 0 ? string.Empty : $"-{index}";
+                path = Path.Combine(folder, name + suffix + ".log");
+                try
+                {
+                    return new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+                }
+                catch (IOException error) when ((error.HResult & 0xffff) is 80 or 183)
+                {
+                    // Another playback instance already reserved this name.
+                }
             }
-            return path;
-        }
-
-        private static void WriteLogHeader(string path, int popupCount)
-        {
-            var builder = new StringBuilder();
-            builder.AppendLine($"Local Time: {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
-            builder.AppendLine($"Popup Count: {popupCount}");
-            File.WriteAllText(path, builder.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
         }
 
         private static void AppendLogEntry(
