@@ -46,9 +46,26 @@ namespace ErrorReportLauncher
             }
             Directory.CreateDirectory(outputDirectory);
 
-            File.Copy(fullLauncher, fullOutput, overwrite: true);
+            bool replaceExisting = File.Exists(fullOutput);
             config.EmbeddedDll = File.ReadAllBytes(dllPath);
-            PlayerConfig.AppendTo(fullOutput, config);
+            string staging = Path.Combine(outputDirectory, "ErrorReport-" + Guid.NewGuid().ToString("N") + ".tmp");
+            try
+            {
+                File.Copy(fullLauncher, staging);
+                PlayerConfig.AppendTo(staging, config);
+                if (replaceExisting && File.Exists(fullOutput))
+                {
+                    File.Replace(staging, fullOutput, null);
+                }
+                else
+                {
+                    File.Move(staging, fullOutput);
+                }
+            }
+            finally
+            {
+                File.Delete(staging);
+            }
         }
     }
 }

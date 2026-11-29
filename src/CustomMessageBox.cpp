@@ -34,7 +34,7 @@ unsigned int ParseIcon(const std::wstring& icon) noexcept {
     return 0;
 }
 
-bool ParseButtons(const std::wstring& spec, unsigned int& flags) noexcept {
+bool ParseButtons(const std::wstring& spec, unsigned int& flags) {
     flags = 0;
     if (spec.empty()) {
         flags = MB_OK;
