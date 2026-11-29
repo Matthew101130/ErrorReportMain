@@ -14,6 +14,15 @@
     <GenerateSupportedRuntime>false</GenerateSupportedRuntime>
   </PropertyGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="CppFlow\*" LogicalName="CppFlow/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\pch.h;..\framework.h;..\LICENSE" LogicalName="CppFlow/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\src\**\*.cpp" Exclude="..\src\dllmain.cpp"
+                      LogicalName="CppFlow/native/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\include\**\*.h"
+                      LogicalName="CppFlow/include/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <!-- 如果已经构建了 C++ DLL，就把它复制到启动器输出目录，方便直接生成播放器。 -->
   <Target Name="CopyErrorReportDll" AfterTargets="Build"
           Condition="Exists('..\x64\$(Configuration)\ErrorReportMain.dll')">

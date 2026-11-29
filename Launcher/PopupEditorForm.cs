@@ -4,17 +4,23 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Windows.Forms;
+using static ErrorReportLauncher.UiTheme;
 
 namespace ErrorReportLauncher
 {
     public sealed class PopupEditorForm : Form
     {
         private readonly ComboBox _functionCombo = new ComboBox();
+        private readonly TextBox _callName = new TextBox();
+        private readonly Func<string, string?>? _validateCallName;
         private readonly PreviewPanel _preview = new PreviewPanel();
         private readonly TableLayoutPanel _paramsTable = new TableLayoutPanel();
-        private readonly TableLayoutPanel _content = new TableLayoutPanel();
+        private readonly TableLayoutPanel _content = NewPanel(1);
+        private readonly TableLayoutPanel _layout = NewPanel(1);
+        private readonly Panel _viewport = new Panel();
+        private readonly FlowLayoutPanel _footer;
         private readonly List<FunctionOption> _functions = new List<FunctionOption>();
-        private readonly List<Label> _generatedLabels = new List<Label>();
+        private readonly List<Control> _generatedControls = new List<Control>();
 
         private readonly TextBox _errorProgram = new TextBox();
         private readonly TextBox _missingDll = new TextBox();
@@ -28,6 +34,7 @@ namespace ErrorReportLauncher
         private readonly TextBox _customTitle = new TextBox();
         private readonly TextBox _customText = new TextBox();
         private readonly ComboBox _customIcon = new ComboBox();
+        private readonly TextBox _customButtonSpec = new TextBox();
         private readonly ComboBox _messageBoxButtonsCombo = new ComboBox();
         private readonly CheckBox _messageBoxHelp = new CheckBox();
         private readonly CheckBox _hideClose = new CheckBox();
@@ -44,11 +51,20 @@ namespace ErrorReportLauncher
         private readonly Button _cancelButton = new Button();
 
         private bool _suspendPreview;
+        private bool _fitContent;
+        private float _scale = 1F;
 
         public PopupDefinition? Result { get; private set; }
 
         public PopupEditorForm(PopupDefinition? definition, bool isEdit)
+            : this(definition, isEdit, null)
         {
+        }
+
+        internal PopupEditorForm(PopupDefinition? definition, bool isEdit,
+            Func<string, string?>? validateCallName, string defaultCallName = "")
+        {
+            _validateCallName = validateCallName;
             Text = isEdit ? "编辑弹窗" : "添加弹窗";
             Font = new Font("Microsoft YaHei UI", 9F);
             StartPosition = FormStartPosition.CenterParent;
@@ -56,19 +72,23 @@ namespace ErrorReportLauncher
             MaximizeBox = false;
             MinimizeBox = false;
             ShowInTaskbar = false;
-            ClientSize = new Size(700, 650);
-            MinimumSize = new Size(720, 620);
-            AutoScroll = true;
-            BackColor = Color.FromArgb(248, 248, 248);
+            ClientSize = new Size(700, 400);
+            BackColor = Canvas;
+            ForeColor = Ink;
             DoubleBuffered = true;
             AutoScaleMode = AutoScaleMode.None;
 
+            _footer = NewButtons(_okButton, _cancelButton);
             CreateControls();
             BuildLayout();
 
             AcceptButton = _okButton;
             CancelButton = _cancelButton;
             LoadDefinition(definition ?? CreateDefaultDefinition());
+            if (definition is null)
+            {
+                _callName.Text = defaultCallName;
+            }
         }
 
         private void CreateControls()
@@ -83,17 +103,15 @@ namespace ErrorReportLauncher
                 _functionCombo.Items.Add(option);
             }
             _functionCombo.DropDownStyle = ComboBoxStyle.DropDownList;
-            _functionCombo.Width = 360;
             _functionCombo.SelectedIndexChanged += (_, _) =>
             {
                 BuildParameterRows();
-                UpdatePreview();
             };
 
-            _preview.Width = 660;
-            _preview.Height = 190;
-            _preview.BorderStyle = BorderStyle.FixedSingle;
-            _preview.Margin = new Padding(0, 8, 0, 8);
+            _preview.Dock = DockStyle.Top;
+            _preview.Height = 182;
+            _preview.BackColor = Canvas;
+            _preview.Margin = new Padding(0);
 
             _paramsTable.AutoSize = true;
             _paramsTable.AutoSizeMode = AutoSizeMode.GrowAndShrink;
@@ -101,7 +119,7 @@ namespace ErrorReportLauncher
             _paramsTable.Dock = DockStyle.Top;
             _paramsTable.GrowStyle = TableLayoutPanelGrowStyle.AddRows;
             _paramsTable.Margin = new Padding(0);
-            _paramsTable.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 92F));
+            _paramsTable.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 96F));
             _paramsTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
 
             _errorProgram.Text = "Demo.exe";
@@ -166,6 +184,13 @@ namespace ErrorReportLauncher
                 _buttonChecks[i] = checkBox;
             }
             _buttonChecks[0].Checked = true;
+            var customButtonsTip = new ToolTip();
+            customButtonsTip.SetToolTip(_customButtonSpec, "填写按钮文字，用 | 分隔，最多 8 个。留空时使用上面的常用按钮。");
+            _customButtonSpec.TextChanged += (_, _) =>
+            {
+                _buttonsPanel.Enabled = string.IsNullOrWhiteSpace(_customButtonSpec.Text);
+                UpdatePreview();
+            };
 
             foreach (TextBox textBox in new[]
                      {
@@ -223,64 +248,57 @@ namespace ErrorReportLauncher
             _statusLabel.Margin = new Padding(0, 4, 0, 0);
 
             _okButton.Text = "确定";
-            _okButton.Width = 100;
-            _okButton.Height = 32;
-            _okButton.Margin = new Padding(0, 0, 12, 0);
+            StyleButton(_okButton, primary: true, horizontalPadding: 18);
             _okButton.Click += (_, _) => ConfirmEdit();
 
             _cancelButton.Text = "取消";
-            _cancelButton.Width = 100;
-            _cancelButton.Height = 32;
-            _cancelButton.Margin = new Padding(0);
+            StyleButton(_cancelButton, horizontalPadding: 18);
             _cancelButton.DialogResult = DialogResult.Cancel;
         }
 
         private void BuildLayout()
         {
+            _layout.Padding = new Padding(18, 14, 18, 14);
+            _layout.RowCount = 2;
+            _layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            _layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+            _viewport.Dock = DockStyle.Fill;
+            _viewport.AutoScroll = true;
+            _viewport.Margin = new Padding(0);
+            _layout.Controls.Add(_viewport, 0, 0);
+
+            _content.Dock = DockStyle.Top;
             _content.AutoSize = true;
             _content.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-            _content.ColumnCount = 1;
-            _content.RowCount = 4;
-            _content.Location = new Point(18, 18);
+            _content.RowCount = 2;
             _content.Margin = new Padding(0);
-            _content.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 660F));
-            for (int i = 0; i < 4; i++)
-            {
-                _content.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            }
+            _content.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            _content.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            _viewport.Controls.Add(_content);
 
-            var functionPanel = new FlowLayoutPanel
-            {
-                AutoSize = true,
-                AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                WrapContents = false,
-                Margin = new Padding(0),
-            };
-            functionPanel.Controls.Add(new Label
-            {
-                Text = "功能",
-                AutoSize = true,
-                TextAlign = ContentAlignment.MiddleLeft,
-                Margin = new Padding(0, 8, 8, 0),
-            });
-            functionPanel.Controls.Add(_functionCombo);
-            _content.Controls.Add(functionPanel, 0, 0);
-            _content.Controls.Add(_preview, 0, 1);
-            _content.Controls.Add(_paramsTable, 0, 2);
+            var settings = NewSection();
+            settings.AutoSize = true;
+            settings.Margin = new Padding(0, 0, 0, 10);
+            settings.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            settings.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            settings.Controls.Add(SectionHeader("弹窗设置", string.Empty), 0, 0);
+            settings.Controls.Add(_paramsTable, 0, 1);
+            _content.Controls.Add(settings, 0, 0);
 
-            var bottomPanel = new FlowLayoutPanel
-            {
-                AutoSize = true,
-                AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                WrapContents = false,
-                FlowDirection = FlowDirection.RightToLeft,
-                Margin = new Padding(0, 10, 0, 0),
-            };
-            bottomPanel.Controls.Add(_okButton);
-            bottomPanel.Controls.Add(_cancelButton);
-            _content.Controls.Add(bottomPanel, 0, 3);
+            var previewCard = NewSection();
+            previewCard.AutoSize = true;
+            previewCard.Margin = new Padding(0);
+            previewCard.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            previewCard.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            previewCard.Controls.Add(SectionHeader("实时预览", string.Empty), 0, 0);
+            previewCard.Controls.Add(_preview, 0, 1);
+            _content.Controls.Add(previewCard, 0, 1);
 
-            Controls.Add(_content);
+            _footer.FlowDirection = FlowDirection.RightToLeft;
+            _footer.Margin = new Padding(0, 10, 0, 0);
+            _layout.Controls.Add(_footer, 0, 1);
+            Controls.Add(_layout);
         }
 
         private static PopupDefinition CreateDefaultDefinition()
@@ -302,6 +320,7 @@ namespace ErrorReportLauncher
             }
             _functionCombo.SelectedIndex = functionIndex;
 
+            _callName.Text = definition.CallName;
             _errorProgram.Text = definition.ErrorProgram;
             _missingDll.Text = definition.MissingDll;
             _errorName.Text = definition.ErrorName;
@@ -318,6 +337,8 @@ namespace ErrorReportLauncher
 
             SetMessageBoxButtons(definition.Buttons);
             CheckCustomButtons(definition.Buttons);
+            _customButtonSpec.Text = string.Join("|", PopupDefinition.ParseCustomButtons(definition.Buttons))
+                == GetCheckedButtonSpec() ? string.Empty : definition.Buttons;
 
             BuildParameterRows();
             UpdatePreview();
@@ -325,7 +346,22 @@ namespace ErrorReportLauncher
 
         private void ConfirmEdit()
         {
-            Result = BuildDefinition();
+            PopupDefinition definition = BuildDefinition();
+            if (_validateCallName?.Invoke(definition.CallName) is string nameError)
+            {
+                MessageBox.Show(this, nameError, "调用名无效", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                _callName.Focus();
+                _callName.SelectAll();
+                return;
+            }
+            if (definition.Function == ReportFunction.Custom &&
+                PopupDefinition.ParseCustomButtons(definition.Buttons).Length > 8)
+            {
+                MessageBox.Show(this, "最多可配置 8 个按钮。", "ErrorReportMain",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            Result = definition;
             DialogResult = DialogResult.OK;
             Close();
         }
@@ -336,6 +372,7 @@ namespace ErrorReportLauncher
             var definition = new PopupDefinition
             {
                 Function = option.Kind,
+                CallName = _callName.Text.Trim(),
                 ErrorProgram = _errorProgram.Text,
                 MissingDll = _missingDll.Text,
                 ErrorName = _errorName.Text,
@@ -354,9 +391,7 @@ namespace ErrorReportLauncher
             switch (option.Kind)
             {
                 case ReportFunction.Custom:
-                    definition.Buttons = string.Join(
-                        "|",
-                        _buttonChecks.Where(checkBox => checkBox.Checked).Select(checkBox => checkBox.Text));
+                    definition.Buttons = GetCustomButtonSpec();
                     definition.HideCloseButton = _hideClose.Checked ? 1 : 0;
                     break;
                 case ReportFunction.CustomMessageBox:
@@ -370,6 +405,12 @@ namespace ErrorReportLauncher
 
             return definition;
         }
+
+        private string GetCheckedButtonSpec() =>
+            string.Join("|", _buttonChecks.Where(checkBox => checkBox.Checked).Select(checkBox => checkBox.Text));
+
+        private string GetCustomButtonSpec() =>
+            string.IsNullOrWhiteSpace(_customButtonSpec.Text) ? GetCheckedButtonSpec() : _customButtonSpec.Text;
 
         private void CheckCustomButtons(string spec)
         {
@@ -437,14 +478,22 @@ namespace ErrorReportLauncher
             }
 
             _suspendPreview = true;
-            foreach (Label label in _generatedLabels)
+            _paramsTable.SuspendLayout();
+            foreach (Control generated in _generatedControls)
             {
-                label.Dispose();
+                // Keep the input controls for the next time this popup type is selected.
+                generated.Controls.Clear();
+                generated.Dispose();
             }
-            _generatedLabels.Clear();
+            _generatedControls.Clear();
             _paramsTable.Controls.Clear();
             _paramsTable.RowStyles.Clear();
             _paramsTable.RowCount = 0;
+            AddRow("弹窗类型", _functionCombo);
+            if (_validateCallName is not null)
+            {
+                AddRow("调用名", _callName);
+            }
 
             switch (option.Kind)
             {
@@ -482,6 +531,7 @@ namespace ErrorReportLauncher
                     AddRow("正文", _customText, 74);
                     AddRow("图标", _customIcon);
                     AddRow("按钮", _buttonsPanel, 64);
+                    AddRow("自定义按钮", _customButtonSpec);
                     AddRow("选项", _hideClose);
                     break;
 
@@ -498,28 +548,48 @@ namespace ErrorReportLauncher
             _content.PerformLayout();
             _suspendPreview = false;
             UpdatePreview();
+            if (_fitContent)
+            {
+                FitWindowToContent();
+            }
         }
 
-        private void AddRow(string label, Control control, int height = 0)
+        private int S(int value) => (int)Math.Round(value * _scale);
+
+        private void AddRow(string label, Control control, int height = 36)
         {
             int row = _paramsTable.RowCount++;
-            _paramsTable.RowStyles.Add(height > 0
-                ? new RowStyle(SizeType.Absolute, height)
-                : new RowStyle(SizeType.AutoSize));
+            _paramsTable.RowStyles.Add(new RowStyle(SizeType.Absolute, S(height)));
 
-            var labelControl = new Label
+            var caption = NewLabel(label);
+            caption.ForeColor = MutedInk;
+            caption.Margin = new Padding(S(3), 0, S(8), 0);
+            _generatedControls.Add(caption);
+            _paramsTable.Controls.Add(caption, 0, row);
+
+            control.AccessibleName = label;
+            Control field = control;
+            if (control is TextBox text)
             {
-                Text = label,
-                AutoSize = true,
-                TextAlign = ContentAlignment.MiddleLeft,
-                Margin = new Padding(0, 8, 8, 0),
-            };
-            _generatedLabels.Add(labelControl);
-            _paramsTable.Controls.Add(labelControl, 0, row);
-
-            control.Dock = control is CheckBox ? DockStyle.None : DockStyle.Fill;
-            control.Margin = new Padding(0, 4, 0, 4);
-            _paramsTable.Controls.Add(control, 1, row);
+                field = NewPathField(text, label);
+                field.Padding = new Padding(S(8), text.Multiline ? S(6) : S(2), S(8), text.Multiline ? S(6) : S(2));
+                _generatedControls.Add(field);
+            }
+            else
+            {
+                if (control is ComboBox)
+                {
+                    control.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+                    control.BackColor = SystemColors.Window;
+                    control.ForeColor = Ink;
+                }
+                else if (control is CheckBox)
+                {
+                    control.Anchor = AnchorStyles.Left;
+                }
+            }
+            field.Margin = new Padding(0, S(3), 0, S(3));
+            _paramsTable.Controls.Add(field, 1, row);
         }
 
         private void EnsureDefault(TextBox textBox, string value)
@@ -594,10 +664,7 @@ namespace ErrorReportLauncher
 
                 case ReportFunction.Custom:
                 {
-                    string[] selectedButtons = _buttonChecks
-                        .Where(checkBox => checkBox.Checked)
-                        .Select(checkBox => checkBox.Text)
-                        .ToArray();
+                    string[] selectedButtons = PopupDefinition.ParseCustomButtons(GetCustomButtonSpec());
                     if (selectedButtons.Length == 0)
                     {
                         selectedButtons = new[] { "确定" };
@@ -874,9 +941,7 @@ namespace ErrorReportLauncher
                     config.Title = _customTitle.Text;
                     config.Text = _customText.Text;
                     config.Icon = GetSelectedIconKey();
-                    config.Buttons = string.Join(
-                        "|",
-                        _buttonChecks.Where(checkBox => checkBox.Checked).Select(checkBox => checkBox.Text));
+                    config.Buttons = GetCustomButtonSpec();
                     config.HideCloseButton = _hideClose.Checked ? 1 : 0;
                     break;
                 case ReportFunction.CustomMessageBox:
@@ -991,23 +1056,18 @@ namespace ErrorReportLauncher
         {
             base.OnLoad(e);
 
-            float scale = DpiHelper.GetScale(Handle);
-            if (scale <= 1.01f)
-            {
-                return;
-            }
-
+            _scale = DpiHelper.GetScale(Handle);
             SuspendLayout();
-            Scale(new SizeF(scale, scale));
-            ClientSize = new Size(
-                (int)Math.Round(700 * scale),
-                (int)Math.Round(650 * scale));
-            MinimumSize = new Size(
-                (int)Math.Round(720 * scale),
-                (int)Math.Round(620 * scale));
+            if (_scale > 1.01F)
+            {
+                Scale(new SizeF(_scale, _scale));
+            }
+            _paramsTable.ColumnStyles[0].Width = S(96);
+            _preview.Height = S(182);
+            BuildParameterRows();
             ResumeLayout(performLayout: true);
 
-            int iconSize = Math.Max(16, (int)Math.Round(16 * scale));
+            int iconSize = Math.Max(16, S(16));
             if (_browseIcon.Width != iconSize)
             {
                 Bitmap icon = CreateFolderIcon(iconSize);
@@ -1016,7 +1076,27 @@ namespace ErrorReportLauncher
                 _browseIcon = icon;
             }
 
+            _fitContent = true;
+            FitWindowToContent();
             CenterToParent();
+        }
+
+        private void FitWindowToContent()
+        {
+            Rectangle work = Screen.FromControl(Owner ?? this).WorkingArea;
+            int frameX = Width - ClientSize.Width;
+            int frameY = Height - ClientSize.Height;
+            int width = Math.Min(S(700), work.Width - frameX - S(16));
+            int innerWidth = Math.Max(1, width - _layout.Padding.Horizontal);
+            var available = new Size(innerWidth, 0);
+            int height = _content.GetPreferredSize(available).Height
+                + _footer.GetPreferredSize(available).Height
+                + _footer.Margin.Vertical + _layout.Padding.Vertical;
+            ClientSize = new Size(width, Math.Min(height, work.Height - frameY - S(16)));
+            if (Top + Height > work.Bottom)
+            {
+                Top = Math.Max(work.Top, work.Bottom - Height);
+            }
         }
 
         protected override void Dispose(bool disposing)

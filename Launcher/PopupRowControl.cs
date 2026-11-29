@@ -1,18 +1,16 @@
 using System;
 using System.Drawing;
 using System.Windows.Forms;
+using static ErrorReportLauncher.UiTheme;
 
 namespace ErrorReportLauncher
 {
     /// <summary>弹窗组中的一行：序号、摘要、次数输入框、无限循环、编辑/删除。</summary>
     internal sealed class PopupRowControl : UserControl
     {
-        private readonly RoundedTextBox _countBox = new RoundedTextBox();
+        private readonly TextBox _countBox = new TextBox { TextAlign = HorizontalAlignment.Center };
         private readonly CheckBox _infiniteCheck = new CheckBox();
         private readonly Panel _infiniteHost = new Panel();
-        private readonly CheckBox _outputCheck = new CheckBox();
-        private readonly Panel _outputHost = new Panel();
-        private readonly RoundedTextBox _outputName = new RoundedTextBox();
         private readonly Label _dragHandle = new Label();
         private readonly Label _indexLabel = new Label();
         private readonly TextBox _summaryLabel = new TextBox();
@@ -40,13 +38,14 @@ namespace ErrorReportLauncher
             Height = rowHeight;
             Margin = new Padding(0);
             Padding = new Padding(0, S(4), 0, S(4));
-            BackColor = Color.White;
+            BackColor = SystemColors.Window;
+            ForeColor = Ink;
             DoubleBuffered = true;
 
             var table = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
-                ColumnCount = 9,
+                ColumnCount = 7,
                 RowCount = 1,
                 Margin = new Padding(0),
                 Padding = new Padding(0),
@@ -57,8 +56,6 @@ namespace ErrorReportLauncher
             table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(86)));
             table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(95)));
-            table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(70)));
-            table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(96)));
             table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(56)));
             table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(64)));
             table.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
@@ -84,25 +81,24 @@ namespace ErrorReportLauncher
             _summaryLabel.Text = popup.GetShortDisplayText();
             _summaryLabel.ReadOnly = true;
             _summaryLabel.BorderStyle = BorderStyle.None;
-            _summaryLabel.BackColor = Color.White;
-            _summaryLabel.ForeColor = Color.Black;
+            _summaryLabel.BackColor = SystemColors.Window;
+            _summaryLabel.ForeColor = Ink;
             _summaryLabel.TabStop = false;
             _summaryLabel.WordWrap = false;
             _summaryLabel.AutoSize = false;
-            _summaryLabel.Height = S(20);
+            _summaryLabel.Height = Math.Max(S(20), _summaryLabel.PreferredHeight);
             _summaryLabel.Anchor = AnchorStyles.Left | AnchorStyles.Right;
             _summaryLabel.Margin = new Padding(S(6), 0, S(6), 0);
             var summaryTip = new ToolTip();
             summaryTip.SetToolTip(_summaryLabel, popup.GetDisplayText());
             table.Controls.Add(_summaryLabel, 2, 0);
 
-            _countBox.Height = S(20);
-            _countBox.Anchor = AnchorStyles.Left | AnchorStyles.Right;
-            _countBox.Margin = new Padding(S(4), 0, S(4), 0);
-            _countBox.ValueKeyPress += CountBoxKeyPress;
-            _countBox.ValueLeave += (_, _) => ValidateCount();
-            _countBox.ValueTextChanged += CountBoxTextChanged;
-            table.Controls.Add(_countBox, 3, 0);
+            _countBox.KeyPress += CountBoxKeyPress;
+            _countBox.Leave += (_, _) => ValidateCount();
+            _countBox.TextChanged += CountBoxTextChanged;
+            var countField = NewPathField(_countBox, "弹出次数");
+            countField.Margin = new Padding(S(4), S(4), S(4), S(4));
+            table.Controls.Add(countField, 3, 0);
 
             _infiniteCheck.Text = "无限循环";
             _infiniteCheck.AutoSize = true;
@@ -117,46 +113,23 @@ namespace ErrorReportLauncher
             _infiniteHost.Layout += (_, _) => CenterInfiniteCheck();
             table.Controls.Add(_infiniteHost, 4, 0);
 
-            _outputCheck.Text = "输出结果";
-            _outputCheck.AutoSize = true;
-            _outputCheck.Margin = new Padding(0);
-            _outputCheck.CheckedChanged += OutputCheckChanged;
-            _outputCheck.SizeChanged += (_, _) => CenterOutputCheck();
-            _outputHost.Dock = DockStyle.Fill;
-            _outputHost.Margin = new Padding(0);
-            _outputHost.BackColor = Color.Transparent;
-            _outputHost.Controls.Add(_outputCheck);
-            _outputHost.Resize += (_, _) => CenterOutputCheck();
-            _outputHost.Layout += (_, _) => CenterOutputCheck();
-            table.Controls.Add(_outputHost, 5, 0);
-
-            _outputName.Height = S(20);
-            _outputName.Anchor = AnchorStyles.Left | AnchorStyles.Right;
-            _outputName.Margin = new Padding(S(4), 0, S(4), 0);
-            _outputName.TextAlignment = HorizontalAlignment.Left;
-            _outputName.ValueTextChanged += OutputNameTextChanged;
-            table.Controls.Add(_outputName, 6, 0);
-
             _editButton.Text = "编辑";
-            _editButton.Width = S(50);
-            _editButton.Height = S(24);
+            StyleButton(_editButton, height: S(28), horizontalPadding: S(4));
             _editButton.Anchor = AnchorStyles.None;
             _editButton.Margin = new Padding(0);
             _editButton.Click += (_, _) => EditRequested?.Invoke(this, EventArgs.Empty);
-            table.Controls.Add(_editButton, 7, 0);
+            table.Controls.Add(_editButton, 5, 0);
 
             _deleteButton.Text = "删除";
-            _deleteButton.Width = S(50);
-            _deleteButton.Height = S(24);
+            StyleButton(_deleteButton, height: S(28), horizontalPadding: S(4));
             _deleteButton.Anchor = AnchorStyles.None;
             _deleteButton.Margin = new Padding(0);
             _deleteButton.Click += (_, _) => DeleteRequested?.Invoke(this, EventArgs.Empty);
-            table.Controls.Add(_deleteButton, 8, 0);
+            table.Controls.Add(_deleteButton, 6, 0);
 
             Controls.Add(table);
             ApplyState();
             CenterInfiniteCheck();
-            CenterOutputCheck();
         }
 
         private void CenterInfiniteCheck()
@@ -171,23 +144,10 @@ namespace ErrorReportLauncher
                 Math.Max(0, (_infiniteHost.ClientSize.Height - _infiniteCheck.Height) / 2));
         }
 
-        private void CenterOutputCheck()
-        {
-            if (_outputHost.ClientSize.Width <= 0)
-            {
-                return;
-            }
-
-            _outputCheck.Location = new Point(
-                Math.Max(0, (_outputHost.ClientSize.Width - _outputCheck.Width) / 2),
-                Math.Max(0, (_outputHost.ClientSize.Height - _outputCheck.Height) / 2));
-        }
-
         protected override void OnLayout(LayoutEventArgs levent)
         {
             base.OnLayout(levent);
             CenterInfiniteCheck();
-            CenterOutputCheck();
         }
 
         private int S(float value)
@@ -198,61 +158,17 @@ namespace ErrorReportLauncher
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
-            using var pen = new Pen(Color.FromArgb(225, 225, 225));
+            using var pen = new Pen(Line);
             e.Graphics.DrawLine(pen, 0, Height - 1, Width, Height - 1);
         }
 
         private void ApplyState()
         {
             _updating = true;
-            if (Popup.OutputResult && string.IsNullOrWhiteSpace(Popup.OutputName))
-            {
-                Popup.OutputName = "result" + (_index + 1);
-            }
             _infiniteCheck.Checked = Popup.Infinite;
-            _countBox.Value = Popup.Infinite ? "∞" : Math.Max(1, Popup.RepeatCount).ToString();
-            _countBox.ReadOnly = Popup.Infinite;
-            _countBox.Muted = Popup.Infinite;
-            _outputCheck.Checked = Popup.OutputResult;
-            _outputName.Value = Popup.OutputName;
-            SetOutputEnabled(true);
+            _countBox.Text = Popup.Infinite ? "∞" : Math.Max(1, Popup.RepeatCount).ToString();
+            _countBox.Enabled = !Popup.Infinite;
             _updating = false;
-        }
-
-        public void SetOutputEnabled(bool enabled)
-        {
-            _outputCheck.Enabled = enabled;
-            bool editName = enabled && Popup.OutputResult;
-            _outputName.Enabled = editName;
-            _outputName.Muted = !editName;
-        }
-
-        private void OutputCheckChanged(object? sender, EventArgs e)
-        {
-            if (_updating)
-            {
-                return;
-            }
-
-            Popup.OutputResult = _outputCheck.Checked;
-            _updating = true;
-            if (Popup.OutputResult && string.IsNullOrWhiteSpace(Popup.OutputName))
-            {
-                Popup.OutputName = "result" + (_index + 1);
-            }
-            _outputName.Value = Popup.OutputName;
-            SetOutputEnabled(_outputCheck.Enabled);
-            _updating = false;
-            Changed?.Invoke(this, EventArgs.Empty);
-        }
-
-        private void OutputNameTextChanged(object? sender, EventArgs e)
-        {
-            if (_updating)
-            {
-                return;
-            }
-            Popup.OutputName = _outputName.Value;
         }
 
         private void InfiniteCheckChanged(object? sender, EventArgs e)
@@ -269,9 +185,8 @@ namespace ErrorReportLauncher
             }
 
             _updating = true;
-            _countBox.Value = Popup.Infinite ? "∞" : "1";
-            _countBox.ReadOnly = Popup.Infinite;
-            _countBox.Muted = Popup.Infinite;
+            _countBox.Text = Popup.Infinite ? "∞" : "1";
+            _countBox.Enabled = !Popup.Infinite;
             _updating = false;
 
             if (!Popup.Infinite)
@@ -295,7 +210,7 @@ namespace ErrorReportLauncher
             {
                 return;
             }
-            if (int.TryParse(_countBox.Value, out int count) && count >= 1)
+            if (int.TryParse(_countBox.Text, out int count) && count >= 1)
             {
                 Popup.RepeatCount = count;
             }
@@ -308,13 +223,13 @@ namespace ErrorReportLauncher
                 return;
             }
 
-            if (!int.TryParse(_countBox.Value, out int count) || count < 1)
+            if (!int.TryParse(_countBox.Text, out int count) || count < 1)
             {
                 count = Math.Max(1, Popup.RepeatCount);
             }
 
             Popup.RepeatCount = count;
-            _countBox.Value = count.ToString();
+            _countBox.Text = count.ToString();
             Changed?.Invoke(this, EventArgs.Empty);
         }
 
@@ -326,7 +241,7 @@ namespace ErrorReportLauncher
             int thickness = Math.Max(2, S(2));
             int centerX = _dragHandle.Width / 2;
             int centerY = _dragHandle.Height / 2;
-            using var pen = new Pen(Color.FromArgb(105, 105, 105), thickness)
+            using var pen = new Pen(MutedInk, thickness)
             {
                 StartCap = System.Drawing.Drawing2D.LineCap.Flat,
                 EndCap = System.Drawing.Drawing2D.LineCap.Flat,

@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 
 namespace ErrorReportLauncher
 {
@@ -22,17 +23,18 @@ namespace ErrorReportLauncher
         public string Buttons { get; set; } = string.Empty;
         public int HideCloseButton { get; set; }
 
-        /// <summary>是否在弹窗 n 次循环结束后输出点击结果 vector。</summary>
-        public bool OutputResult { get; set; }
-
-        /// <summary>输出 vector 的 C++ 变量名。</summary>
-        public string OutputName { get; set; } = string.Empty;
+        public string CallName { get; set; } = string.Empty;
 
         /// <summary>有限重复次数；必须为正整数。</summary>
         public int RepeatCount { get; set; } = 1;
 
         /// <summary>true 时一直重复；该弹窗必须是组内最后一个。</summary>
         public bool Infinite { get; set; }
+
+        internal static string[] ParseCustomButtons(string spec) => spec.Split('|')
+            .Select(label => label.Trim(' ', '\t', '\r', '\n'))
+            .Where(label => label.Length > 0)
+            .ToArray();
 
         public PopupDefinition Clone()
         {
@@ -52,8 +54,7 @@ namespace ErrorReportLauncher
                 Icon = Icon,
                 Buttons = Buttons,
                 HideCloseButton = HideCloseButton,
-                OutputResult = OutputResult,
-                OutputName = OutputName,
+                CallName = CallName,
                 RepeatCount = RepeatCount,
                 Infinite = Infinite,
             };
