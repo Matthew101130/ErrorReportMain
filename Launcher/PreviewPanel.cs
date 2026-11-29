@@ -134,14 +134,16 @@ namespace ErrorReportLauncher
 
             int totalWidth = widths.Sum() + gap * (labels.Length - 1);
             int availableWidth = window.Width - S(32);
-            if (totalWidth > availableWidth && totalWidth > 0)
+            if (totalWidth > availableWidth)
             {
-                double widthScale = (double)availableWidth / totalWidth;
+                gap = Math.Min(gap, availableWidth / (2 * labels.Length));
+                int gapsWidth = gap * (labels.Length - 1);
+                double widthScale = (double)(availableWidth - gapsWidth) / widths.Sum();
                 for (int i = 0; i < widths.Length; i++)
                 {
-                    widths[i] = Math.Max(S(30), (int)(widths[i] * widthScale));
+                    widths[i] = Math.Max(1, (int)(widths[i] * widthScale));
                 }
-                totalWidth = widths.Sum() + gap * (labels.Length - 1);
+                totalWidth = widths.Sum() + gapsWidth;
             }
 
             int buttonX = window.Right - S(16) - totalWidth;

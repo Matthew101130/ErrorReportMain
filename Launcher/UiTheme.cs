@@ -1,4 +1,6 @@
 using System;
+using System.Drawing;
+using System.Windows.Forms;
 
 namespace ErrorReportLauncher
 {
@@ -14,6 +16,194 @@ namespace ErrorReportLauncher
         {
             Version version = Environment.OSVersion.Version;
             return version.Major < 10;
+        }
+
+        public static readonly bool UseSystemColors = UiTheme.UseNativeTextStyle || SystemInformation.HighContrast;
+        public static readonly Color Canvas = UseSystemColors ? SystemColors.Control : Color.FromArgb(246, 248, 251);
+        public static readonly Color Ink = UseSystemColors ? SystemColors.WindowText : Color.FromArgb(27, 37, 54);
+        public static readonly Color MutedInk = UseSystemColors ? SystemColors.WindowText : Color.FromArgb(77, 91, 110);
+        public static readonly Color Accent = UseSystemColors ? SystemColors.Highlight : Color.FromArgb(0, 90, 178);
+        public static readonly Color Line = UseSystemColors ? SystemColors.ControlDark : Color.FromArgb(211, 220, 231);
+
+        public static TableLayoutPanel NewPanel(int columns)
+        {
+            var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = columns };
+            if (columns == 1)
+            {
+                panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            }
+            return panel;
+        }
+
+        public static TableLayoutPanel NewPage()
+        {
+            var page = NewPanel(1);
+            page.BackColor = Canvas;
+            page.ForeColor = Ink;
+            page.Padding = new Padding(18, 14, 18, 14);
+            page.RowCount = 3;
+            page.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            page.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            page.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            return page;
+        }
+
+        public static TableLayoutPanel NewSection(int columns = 1)
+        {
+            var section = NewPanel(columns);
+            section.BackColor = SystemColors.Window;
+            section.Padding = new Padding(12);
+            section.Paint += (sender, e) =>
+            {
+                var control = (Control)sender!;
+                using var pen = new Pen(Line);
+                e.Graphics.DrawRectangle(pen, 0, 0, control.ClientSize.Width - 1, control.ClientSize.Height - 1);
+            };
+            return section;
+        }
+
+        public static Control SectionHeader(string title, string detail)
+        {
+            var header = NewPanel(2);
+            header.AutoSize = true;
+            header.Margin = new Padding(3, 0, 3, 8);
+            header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            var label = NewLabel(title);
+            label.Font = new Font("Microsoft YaHei UI", 10F, FontStyle.Bold);
+            var note = NewLabel(detail);
+            note.ForeColor = MutedInk;
+            header.Controls.Add(label, 0, 0);
+            header.Controls.Add(note, 1, 0);
+            return header;
+        }
+
+        public static Label NewLabel(string text) =>
+            new Label { Text = text, AutoSize = true, Anchor = AnchorStyles.Left };
+
+        public static Button NewButton(string text, Action action)
+        {
+            var button = new Button { Text = text };
+            StyleButton(button);
+            button.Click += (_, _) => action();
+            return button;
+        }
+
+        public static void StyleButton(Button button, bool primary = false, int height = 30, int horizontalPadding = 9)
+        {
+            button.AutoSize = true;
+            button.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            button.MinimumSize = new Size(0, height);
+            button.Padding = new Padding(horizontalPadding, 0, horizontalPadding, 0);
+            if (UseSystemColors)
+            {
+                return;
+            }
+            button.FlatStyle = FlatStyle.Flat;
+            button.FlatAppearance.BorderColor = primary ? Accent : Line;
+            button.FlatAppearance.MouseOverBackColor = primary ? Color.FromArgb(0, 74, 147) : Canvas;
+            button.BackColor = primary ? Accent : SystemColors.Window;
+            button.ForeColor = primary ? Color.White : Ink;
+        }
+
+        public static FlowLayoutPanel NewButtons(params Control[] buttons)
+        {
+            var panel = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, WrapContents = false };
+            panel.Controls.AddRange(buttons);
+            return panel;
+        }
+
+        public static TableLayoutPanel NewFooter(Label status, params Control[] actions)
+        {
+            var footer = NewPanel(1 + actions.Length);
+            footer.AutoSize = true;
+            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            status.Dock = DockStyle.Fill;
+            status.AutoEllipsis = true;
+            status.TextAlign = ContentAlignment.MiddleLeft;
+            status.ForeColor = MutedInk;
+            footer.Controls.Add(status, 0, 0);
+            for (int index = 0; index < actions.Length; index++)
+            {
+                footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+                footer.Controls.Add(actions[index], index + 1, 0);
+            }
+            return footer;
+        }
+
+        public static void AddPathRow(TableLayoutPanel paths, int row, string label, TextBox value, Control browse)
+        {
+            paths.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            paths.Controls.Add(NewLabel(label), 0, row);
+            paths.Controls.Add(NewPathField(value, label), 1, row);
+            paths.Controls.Add(browse, 2, row);
+        }
+
+        public static Control NewPathField(TextBox value, string label) => new PathField(value)
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            Size = new Size(0, 30),
+            Padding = new Padding(8, 2, 8, 2),
+            Margin = new Padding(6, 3, 6, 3),
+            AccessibleName = label,
+        };
+
+        private sealed class PathField : Panel
+        {
+            private readonly TextBox _input;
+
+            public PathField(TextBox input)
+            {
+                _input = input;
+                _input.BorderStyle = BorderStyle.None;
+                _input.ForeColor = Ink;
+                _input.Enter += InputFocusChanged;
+                _input.Leave += InputFocusChanged;
+                _input.EnabledChanged += InputEnabledChanged;
+                Controls.Add(input);
+                UpdateBackground();
+            }
+
+            private void InputFocusChanged(object? sender, EventArgs e) => Invalidate();
+
+            private void InputEnabledChanged(object? sender, EventArgs e) => UpdateBackground();
+
+            private void UpdateBackground()
+            {
+                BackColor = _input.BackColor = _input.Enabled ? SystemColors.Window : Canvas;
+                Invalidate();
+            }
+
+            public override Size GetPreferredSize(Size proposedSize) =>
+                new Size(0, _input.PreferredHeight + Padding.Vertical);
+
+            protected override void OnLayout(LayoutEventArgs levent)
+            {
+                base.OnLayout(levent);
+                int height = _input.Multiline ? Math.Max(0, ClientSize.Height - Padding.Vertical) : _input.PreferredHeight;
+                int top = _input.Multiline ? Padding.Top : Math.Max(0, (ClientSize.Height - height) / 2);
+                _input.SetBounds(Padding.Left, top,
+                    Math.Max(0, ClientSize.Width - Padding.Horizontal), height);
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                base.OnPaint(e);
+                using var pen = new Pen(_input.Focused ? Accent : Line);
+                e.Graphics.DrawRectangle(pen, 0, 0, ClientSize.Width - 1, ClientSize.Height - 1);
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                if (disposing)
+                {
+                    _input.Enter -= InputFocusChanged;
+                    _input.Leave -= InputFocusChanged;
+                    _input.EnabledChanged -= InputEnabledChanged;
+                }
+                base.Dispose(disposing);
+            }
         }
     }
 }

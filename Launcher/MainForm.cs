@@ -4,6 +4,7 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Windows.Forms;
+using static ErrorReportLauncher.UiTheme;
 
 namespace ErrorReportLauncher
 {
@@ -16,11 +17,12 @@ namespace ErrorReportLauncher
         private readonly Button _addButton = new Button();
         private readonly Button _generateButton = new Button();
         private readonly Label _logFolderLabel = new Label();
-        private readonly RoundedTextBox _logFolder = new RoundedTextBox();
+        private readonly TextBox _logFolder = new TextBox();
         private readonly CheckBox _useRuntimeFolder = new CheckBox();
         private readonly Button _browseButton = new Button();
-        private Bitmap _browseIcon = CreateFolderIcon(16);
         private readonly Label _statusLabel = new Label();
+        private readonly TabControl _tabs = new TabControl();
+        private readonly CppFlowPage _flowPage;
 
         private float _scale = 1F;
         private int _rowHeight = 44;
@@ -33,10 +35,12 @@ namespace ErrorReportLauncher
             StartPosition = FormStartPosition.CenterScreen;
             ClientSize = new Size(820, 650);
             MinimumSize = new Size(840, 600);
-            BackColor = Color.FromArgb(248, 248, 248);
+            BackColor = Canvas;
             DoubleBuffered = true;
             AutoScaleMode = AutoScaleMode.None;
 
+            _flowPage = new CppFlowPage(_popups,
+                () => AddPopup(editCallName: true), index => EditPopup(index, editCallName: true), DeletePopup);
             CreateControls();
             BuildLayout();
             _popups.Add(new PopupDefinition
@@ -45,6 +49,7 @@ namespace ErrorReportLauncher
                 ErrorProgram = "Demo.exe",
                 MissingDll = "MSVCP140.dll",
                 RepeatCount = 1,
+                CallName = "popup1",
             });
             RefreshList();
         }
@@ -57,168 +62,123 @@ namespace ErrorReportLauncher
         private void CreateControls()
         {
             _addButton.Text = "＋ 添加弹窗";
-            _addButton.Width = 120;
-            _addButton.Height = 32;
-            _addButton.Margin = new Padding(0);
+            StyleButton(_addButton);
             _addButton.Click += (_, _) => AddPopup();
 
             _rowsPanel.AutoScroll = true;
             _rowsPanel.Dock = DockStyle.Fill;
-            _rowsPanel.BackColor = Color.White;
-            _rowsPanel.BorderStyle = BorderStyle.FixedSingle;
+            _rowsPanel.BackColor = SystemColors.Window;
             _rowsPanel.AllowDrop = true;
             _rowsPanel.Margin = new Padding(0);
             _rowsPanel.Resize += (_, _) => RepositionRows();
             _rowsPanel.DragOver += RowsPanelDragOver;
             _rowsPanel.DragDrop += RowsPanelDragDrop;
 
-            _logFolder.Value = GetDefaultLogFolder();
-            _logFolder.TextAlignment = HorizontalAlignment.Left;
-            _logFolder.Dock = DockStyle.Fill;
-            _logFolder.Margin = new Padding(0, 4, 8, 4);
-
-            _browseButton.Text = string.Empty;
-            _browseButton.Image = _browseIcon;
-            _browseButton.ImageAlign = ContentAlignment.MiddleCenter;
+            _logFolder.Text = GetDefaultLogFolder();
+            _browseButton.Text = "浏览…";
             _browseButton.AccessibleName = "选择日志文件夹";
-            _browseButton.Width = 36;
-            _browseButton.Height = 25;
-            _browseButton.Margin = new Padding(0, 4, 0, 4);
+            StyleButton(_browseButton);
             _browseButton.Click += (_, _) => BrowseLogFolder();
-            var browseTip = new ToolTip();
-            browseTip.SetToolTip(_browseButton, "选择日志文件夹");
 
             _useRuntimeFolder.Text = "日志生成在运行文件夹";
             _useRuntimeFolder.AutoSize = true;
             _useRuntimeFolder.Checked = true;
-            _useRuntimeFolder.Margin = new Padding(0, 8, 0, 4);
-            _useRuntimeFolder.CheckAlign = ContentAlignment.MiddleLeft;
+            _useRuntimeFolder.Anchor = AnchorStyles.Left;
+            _useRuntimeFolder.Margin = new Padding(8, 0, 3, 0);
             var runtimeTip = new ToolTip();
             runtimeTip.SetToolTip(
                 _useRuntimeFolder,
-                "勾选后，生成的程序会把日志写在它自己所在的文件夹，此时日志文件夹输入框被禁用；\n"
-                + "取消勾选则日志固定写在上面指定的日志文件夹。");
+                "勾选后，生成的程序会把日志写在它自己所在的文件夹。\n"
+                + "取消勾选则日志固定写到指定的日志文件夹。");
             _useRuntimeFolder.CheckedChanged += (_, _) => UpdateLogFolderEnabledState();
             UpdateLogFolderEnabledState();
 
-            _generateButton.Text = "生成 .exe";
-            _generateButton.Width = 120;
-            _generateButton.Height = 32;
-            _generateButton.Margin = new Padding(0, 0, 12, 0);
+            _generateButton.Text = "生成 EXE…";
+            StyleButton(_generateButton, primary: true);
             _generateButton.Click += (_, _) => GenerateExecutable();
-
-            _statusLabel.AutoSize = false;
-            _statusLabel.Width = 500;
-            _statusLabel.Height = 24;
-            _statusLabel.AutoEllipsis = true;
-            _statusLabel.TextAlign = ContentAlignment.MiddleLeft;
-            _statusLabel.ForeColor = Color.DimGray;
-            _statusLabel.Margin = new Padding(0, 4, 0, 0);
         }
 
         private void BuildLayout()
         {
-            var root = new TableLayoutPanel
-            {
-                Dock = DockStyle.Fill,
-                ColumnCount = 1,
-                RowCount = 5,
-                Padding = new Padding(18),
-                BackColor = BackColor,
-            };
-            root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            root.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            var root = NewPage();
 
-            var topPanel = new TableLayoutPanel
-            {
-                AutoSize = false,
-                Height = S(34),
-                Dock = DockStyle.Top,
-                ColumnCount = 3,
-                RowCount = 1,
-                Margin = new Padding(0, 0, 0, 8),
-            };
-            topPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            topPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(132)));
-            topPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            topPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, S(34)));
-            topPanel.Controls.Add(new Label
-            {
-                Text = "弹窗组（按顺序执行）",
-                AutoSize = true,
-                Anchor = AnchorStyles.Left,
-                TextAlign = ContentAlignment.MiddleLeft,
-                Font = new Font(Font, FontStyle.Bold),
-                Margin = new Padding(0, 0, S(16), 0),
-            }, 0, 0);
-            _addButton.Dock = DockStyle.Fill;
-            _addButton.Margin = new Padding(0);
-            topPanel.Controls.Add(_addButton, 1, 0);
-            root.Controls.Add(topPanel, 0, 0);
+            var list = NewSection();
+            list.RowCount = 4;
+            list.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            list.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            list.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            list.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            list.Controls.Add(SectionHeader("弹窗列表", "拖动左侧手柄调整顺序"), 0, 0);
 
             BuildHeader();
-            root.Controls.Add(_header, 0, 1);
+            list.Controls.Add(_header, 0, 1);
+            list.Controls.Add(_rowsPanel, 0, 2);
+            list.Controls.Add(NewButtons(_addButton), 0, 3);
+            root.Controls.Add(list, 0, 0);
 
-            root.Controls.Add(_rowsPanel, 0, 2);
-
-            var logPanel = new TableLayoutPanel
-            {
-                AutoSize = false,
-                Height = S(34),
-                ColumnCount = 4,
-                RowCount = 1,
-                Dock = DockStyle.Top,
-                Margin = new Padding(0, 8, 0, 0),
-            };
-            logPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(92)));
-            logPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            logPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(44)));
-            logPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(220)));
-            logPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, S(34)));
+            var logPanel = NewSection(4);
+            logPanel.AutoSize = true;
+            logPanel.Margin = new Padding(0, 12, 0, 8);
+            logPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            logPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            logPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            logPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            logPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            logPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            var logHeader = SectionHeader("日志设置", string.Empty);
+            logPanel.Controls.Add(logHeader, 0, 0);
+            logPanel.SetColumnSpan(logHeader, 4);
             _logFolderLabel.Text = "日志文件夹";
-            _logFolderLabel.Dock = DockStyle.Fill;
-            _logFolderLabel.TextAlign = ContentAlignment.MiddleLeft;
-            _logFolderLabel.Margin = new Padding(0);
-            logPanel.Controls.Add(_logFolderLabel, 0, 0);
-            _logFolder.Dock = DockStyle.Fill;
-            _logFolder.Margin = new Padding(0, 0, S(8), 0);
-            logPanel.Controls.Add(_logFolder, 1, 0);
-            _browseButton.Dock = DockStyle.Fill;
-            _browseButton.Margin = new Padding(0);
-            logPanel.Controls.Add(_browseButton, 2, 0);
-            _useRuntimeFolder.AutoSize = false;
-            _useRuntimeFolder.Dock = DockStyle.Fill;
-            _useRuntimeFolder.TextAlign = ContentAlignment.MiddleLeft;
-            _useRuntimeFolder.Margin = new Padding(S(8), 0, 0, 0);
-            logPanel.Controls.Add(_useRuntimeFolder, 3, 0);
-            root.Controls.Add(logPanel, 0, 3);
+            _logFolderLabel.AutoSize = true;
+            _logFolderLabel.Anchor = AnchorStyles.Left;
+            logPanel.Controls.Add(_logFolderLabel, 0, 1);
+            logPanel.Controls.Add(NewPathField(_logFolder, _logFolderLabel.Text), 1, 1);
+            logPanel.Controls.Add(NewButtons(_browseButton), 2, 1);
+            logPanel.Controls.Add(_useRuntimeFolder, 3, 1);
+            root.Controls.Add(logPanel, 0, 1);
+            root.Controls.Add(NewFooter(_statusLabel, NewButtons(_generateButton)), 0, 2);
 
-            var bottomPanel = new FlowLayoutPanel
+            _tabs.Dock = DockStyle.Fill;
+            _tabs.SizeMode = TabSizeMode.Fixed;
+            _tabs.ItemSize = new Size(106, 32);
+            if (!UseSystemColors)
             {
-                AutoSize = true,
-                AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                WrapContents = false,
-                Margin = new Padding(0, 10, 0, 0),
-            };
-            bottomPanel.Controls.Add(_generateButton);
-            bottomPanel.Controls.Add(_statusLabel);
-            root.Controls.Add(bottomPanel, 0, 4);
+                _tabs.DrawMode = TabDrawMode.OwnerDrawFixed;
+                _tabs.DrawItem += DrawTab;
+            }
+            var sequence = new TabPage("顺序播放");
+            var flow = new TabPage("C++ 流程");
+            sequence.Controls.Add(root);
+            flow.Controls.Add(_flowPage);
+            _tabs.TabPages.Add(sequence);
+            _tabs.TabPages.Add(flow);
+            Controls.Add(_tabs);
+        }
 
-            Controls.Add(root);
+        private void DrawTab(object? sender, DrawItemEventArgs e)
+        {
+            bool selected = e.Index == _tabs.SelectedIndex;
+            using var background = new SolidBrush(selected ? SystemColors.Window : BackColor);
+            e.Graphics.FillRectangle(background, e.Bounds);
+            TextRenderer.DrawText(e.Graphics, _tabs.TabPages[e.Index].Text, Font, e.Bounds,
+                selected ? Accent : MutedInk,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+            if (selected)
+            {
+                using var underline = new SolidBrush(Accent);
+                int thickness = S(2);
+                e.Graphics.FillRectangle(underline, e.Bounds.Left, e.Bounds.Bottom - thickness, e.Bounds.Width, thickness);
+            }
         }
 
         private void BuildHeader()
         {
             _header.Dock = DockStyle.Top;
             _header.Height = S(30);
-            _header.ColumnCount = 9;
+            _header.ColumnCount = 7;
             _header.RowCount = 1;
             _header.Margin = new Padding(0);
-            _header.BackColor = Color.FromArgb(242, 244, 247);
+            _header.BackColor = Canvas;
             _header.CellBorderStyle = TableLayoutPanelCellBorderStyle.None;
             _header.Paint += HeaderPaint;
             _header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(40)));
@@ -226,8 +186,6 @@ namespace ErrorReportLauncher
             _header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             _header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(86)));
             _header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(95)));
-            _header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(70)));
-            _header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(96)));
             _header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(56)));
             _header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(64)));
             _header.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
@@ -237,9 +195,7 @@ namespace ErrorReportLauncher
             AddHeaderLabel("弹窗", 2, 1);
             AddHeaderLabel("弹出次数", 3, 1);
             AddHeaderLabel("无限循环", 4, 1);
-            AddHeaderLabel("输出结果", 5, 1);
-            AddHeaderLabel("名称", 6, 1);
-            AddHeaderLabel("操作", 7, 2);
+            AddHeaderLabel("操作", 5, 2);
         }
 
         private void AddHeaderLabel(string text, int column, int span)
@@ -248,9 +204,10 @@ namespace ErrorReportLauncher
             {
                 Text = text,
                 Dock = DockStyle.Fill,
-                TextAlign = ContentAlignment.MiddleCenter,
+                TextAlign = column == 2 ? ContentAlignment.MiddleLeft : ContentAlignment.MiddleCenter,
+                ForeColor = MutedInk,
                 Margin = new Padding(0),
-                Font = new Font(Font, FontStyle.Bold),
+                Padding = column == 2 ? new Padding(6, 0, 0, 0) : new Padding(0),
             };
             _header.Controls.Add(label, column, 0);
             if (span > 1)
@@ -261,7 +218,7 @@ namespace ErrorReportLauncher
 
         private void HeaderPaint(object? sender, PaintEventArgs e)
         {
-            using var pen = new Pen(Color.FromArgb(214, 216, 220));
+            using var pen = new Pen(Line);
             e.Graphics.DrawLine(pen, 0, _header.Height - 1, _header.Width, _header.Height - 1);
         }
 
@@ -293,6 +250,7 @@ namespace ErrorReportLauncher
             _rowsPanel.ResumeLayout(performLayout: false);
             RepositionRows();
             UpdateStatus();
+            _flowPage.RefreshPopups();
         }
 
         private void RepositionRows()
@@ -308,14 +266,15 @@ namespace ErrorReportLauncher
                 _rowHeight = S(44);
                 int count = _rows.Count;
                 bool needScroll = count * _rowHeight > _rowsPanel.ClientSize.Height;
-                int width = _rowsPanel.ClientSize.Width - 2;
-                if (needScroll)
+                int scrollbarWidth = needScroll ? SystemInformation.VerticalScrollBarWidth : 0;
+                int width = Math.Max(0, _rowsPanel.Width - scrollbarWidth);
+                var headerMargin = new Padding(0, 0, scrollbarWidth, 0);
+                if (_header.Margin != headerMargin)
                 {
-                    width -= SystemInformation.VerticalScrollBarWidth;
+                    _header.Margin = headerMargin;
                 }
-                width = Math.Max(200, width);
 
-                int y = 0;
+                int y = _rowsPanel.AutoScrollPosition.Y;
                 foreach (PopupRowControl row in _rows)
                 {
                     row.Location = new Point(0, y);
@@ -323,7 +282,7 @@ namespace ErrorReportLauncher
                     y += _rowHeight;
                 }
 
-                _rowsPanel.AutoScrollMinSize = new Size(0, Math.Max(0, count * _rowHeight + 2));
+                _rowsPanel.AutoScrollMinSize = new Size(0, count * _rowHeight);
             }
             finally
             {
@@ -331,11 +290,17 @@ namespace ErrorReportLauncher
             }
         }
 
-        private void AddPopup()
+        private void AddPopup(bool editCallName = false)
         {
             try
             {
-                using var editor = new PopupEditorForm(null, isEdit: false);
+                int number = _popups.Count + 1;
+                while (_popups.Any(item => item.CallName == "popup" + number))
+                {
+                    number++;
+                }
+                using var editor = new PopupEditorForm(null, isEdit: false,
+                    editCallName ? name => ValidateCallName(name, null) : null, "popup" + number);
                 if (editor.ShowDialog(this) == DialogResult.OK && editor.Result is not null)
                 {
                     PopupDefinition popup = editor.Result;
@@ -352,20 +317,32 @@ namespace ErrorReportLauncher
             }
         }
 
-        private void EditPopup(int index)
+        private void EditPopup(int index, bool editCallName = false)
         {
             PopupDefinition old = _popups[index];
-            using var editor = new PopupEditorForm(old.Clone(), isEdit: true);
+            using var editor = new PopupEditorForm(old.Clone(), isEdit: true,
+                editCallName ? name => ValidateCallName(name, old) : null);
             if (editor.ShowDialog(this) == DialogResult.OK && editor.Result is not null)
             {
                 PopupDefinition popup = editor.Result;
                 popup.RepeatCount = old.RepeatCount;
                 popup.Infinite = old.Infinite;
-                popup.OutputResult = old.OutputResult;
-                popup.OutputName = old.OutputName;
                 _popups[index] = popup;
                 RefreshList();
             }
+        }
+
+        private string? ValidateCallName(string name, PopupDefinition? current)
+        {
+            if (!CppFlowProject.IsValidCallName(name))
+            {
+                return "调用名只能包含英文字母、数字和下划线，且必须以字母或下划线开头，例如 confirm。";
+            }
+            if (_popups.Any(popup => popup != current && popup.CallName == name))
+            {
+                return $"调用名“{name}”已被其他弹窗使用，请换一个名字。";
+            }
+            return null;
         }
 
         private void DeletePopup(int index)
@@ -390,19 +367,15 @@ namespace ErrorReportLauncher
             _logFolderLabel.Enabled = writeLog;
             _useRuntimeFolder.Enabled = writeLog;
             UpdateLogFolderEnabledState();
-            foreach (PopupRowControl row in _rows)
-            {
-                row.SetOutputEnabled(writeLog);
-            }
 
             if (infiniteIndex >= 0 && infiniteIndex != _popups.Count - 1)
             {
                 _statusLabel.Text = "错误：无限循环弹窗必须是最后一个。";
-                _statusLabel.ForeColor = Color.Firebrick;
+                _statusLabel.ForeColor = UseSystemColors ? SystemColors.WindowText : Color.Firebrick;
                 return;
             }
 
-            _statusLabel.ForeColor = Color.DimGray;
+            _statusLabel.ForeColor = MutedInk;
             _statusLabel.Text = writeLog
                 ? $"{_popups.Count} 个弹窗"
                 : $"{_popups.Count} 个弹窗（无限循环，日志已禁用）";
@@ -454,7 +427,6 @@ namespace ErrorReportLauncher
         {
             bool chooseFolder = _useRuntimeFolder.Enabled && !_useRuntimeFolder.Checked;
             _logFolder.Enabled = chooseFolder;
-            _logFolder.Muted = !chooseFolder;
             _browseButton.Enabled = chooseFolder;
         }
 
@@ -463,55 +435,18 @@ namespace ErrorReportLauncher
             using var dialog = new FolderBrowserDialog
             {
                 Description = "选择日志输出文件夹",
-                SelectedPath = Directory.Exists(_logFolder.Value) ? _logFolder.Value : string.Empty,
+                SelectedPath = Directory.Exists(_logFolder.Text) ? _logFolder.Text : string.Empty,
                 ShowNewFolderButton = true,
             };
             if (dialog.ShowDialog(this) == DialogResult.OK)
             {
-                _logFolder.Value = dialog.SelectedPath;
+                _logFolder.Text = dialog.SelectedPath;
             }
-        }
-
-        private bool ValidateOutputNames()
-        {
-            var seen = new HashSet<string>(StringComparer.Ordinal);
-            for (int i = 0; i < _popups.Count; i++)
-            {
-                PopupDefinition popup = _popups[i];
-                if (!popup.OutputResult)
-                {
-                    continue;
-                }
-                string outputName = popup.OutputName.Trim();
-                if (!IsValidCppIdentifier(outputName))
-                {
-                    MessageBox.Show(
-                        this,
-                        $"第 {i + 1} 个弹窗的输出名称无效：\"{outputName}\"。\n"
-                        + "请使用 C++ 标识符（字母/下划线开头，只含字母、数字、下划线）。",
-                        "ErrorReportMain",
-                        MessageBoxButtons.OK,
-                        MessageBoxIcon.Warning);
-                    return false;
-                }
-                if (!seen.Add(outputName))
-                {
-                    MessageBox.Show(
-                        this,
-                        $"输出名称重复：\"{outputName}\"。",
-                        "ErrorReportMain",
-                        MessageBoxButtons.OK,
-                        MessageBoxIcon.Warning);
-                    return false;
-                }
-                popup.OutputName = outputName;
-            }
-            return true;
         }
 
         private string? GetLogFolderForGeneration()
         {
-            string logFolder = _logFolder.Value.Trim();
+            string logFolder = _logFolder.Text.Trim();
             if (!_useRuntimeFolder.Checked)
             {
                 if (logFolder.Length == 0)
@@ -609,11 +544,6 @@ namespace ErrorReportLauncher
             }
 
             bool writeLog = infiniteIndex < 0;
-            if (writeLog && !ValidateOutputNames())
-            {
-                return;
-            }
-
             string? logFolder = writeLog ? GetLogFolderForGeneration() : string.Empty;
             if (logFolder is null)
             {
@@ -674,7 +604,7 @@ namespace ErrorReportLauncher
                     Popups = _popups.Select(popup => popup.Clone()).ToList(),
                 };
                 Generator.Generate(Application.ExecutablePath, dllPath, dialog.FileName, config);
-                _statusLabel.ForeColor = Color.DimGray;
+                _statusLabel.ForeColor = MutedInk;
                 _statusLabel.Text = "已生成：" + dialog.FileName;
             }
             catch (Exception ex)
@@ -685,123 +615,6 @@ namespace ErrorReportLauncher
             finally
             {
                 Cursor = Cursors.Default;
-            }
-        }
-
-        private static bool IsValidCppIdentifier(string name)
-        {
-            if (string.IsNullOrEmpty(name))
-            {
-                return false;
-            }
-            char first = name[0];
-            if (!(first == '_' || (first >= 'A' && first <= 'Z') || (first >= 'a' && first <= 'z')))
-            {
-                return false;
-            }
-            for (int i = 1; i < name.Length; i++)
-            {
-                char c = name[i];
-                if (!(c == '_' || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')))
-                {
-                    return false;
-                }
-            }
-
-            switch (name)
-            {
-                case "alignas":
-                case "alignof":
-                case "and":
-                case "and_eq":
-                case "asm":
-                case "auto":
-                case "bitand":
-                case "bitor":
-                case "bool":
-                case "break":
-                case "case":
-                case "catch":
-                case "char":
-                case "class":
-                case "compl":
-                case "concept":
-                case "const":
-                case "consteval":
-                case "constexpr":
-                case "constinit":
-                case "const_cast":
-                case "continue":
-                case "co_await":
-                case "co_return":
-                case "co_yield":
-                case "decltype":
-                case "default":
-                case "delete":
-                case "do":
-                case "double":
-                case "dynamic_cast":
-                case "else":
-                case "enum":
-                case "explicit":
-                case "export":
-                case "extern":
-                case "false":
-                case "float":
-                case "for":
-                case "friend":
-                case "goto":
-                case "if":
-                case "inline":
-                case "int":
-                case "long":
-                case "mutable":
-                case "namespace":
-                case "new":
-                case "noexcept":
-                case "not":
-                case "not_eq":
-                case "nullptr":
-                case "operator":
-                case "or":
-                case "or_eq":
-                case "private":
-                case "protected":
-                case "public":
-                case "register":
-                case "reinterpret_cast":
-                case "requires":
-                case "return":
-                case "short":
-                case "signed":
-                case "sizeof":
-                case "static":
-                case "static_assert":
-                case "static_cast":
-                case "struct":
-                case "switch":
-                case "template":
-                case "this":
-                case "thread_local":
-                case "throw":
-                case "true":
-                case "try":
-                case "typedef":
-                case "typeid":
-                case "typename":
-                case "union":
-                case "unsigned":
-                case "using":
-                case "virtual":
-                case "void":
-                case "volatile":
-                case "wchar_t":
-                case "while":
-                case "xor":
-                case "xor_eq":
-                    return false;
-                default:
-                    return true;
             }
         }
 
@@ -877,21 +690,6 @@ namespace ErrorReportLauncher
             return Path.Combine(documents, "ErrorReportLogs");
         }
 
-        private static Bitmap CreateFolderIcon(int size)
-        {
-            var bitmap = new Bitmap(size, size);
-            using var graphics = Graphics.FromImage(bitmap);
-            graphics.Clear(Color.Transparent);
-            graphics.ScaleTransform(size / 16f, size / 16f);
-            using var tab = new SolidBrush(Color.FromArgb(220, 170, 60));
-            using var body = new SolidBrush(Color.FromArgb(245, 205, 100));
-            using var outline = new Pen(Color.FromArgb(150, 115, 40));
-            graphics.FillRectangle(tab, 1, 3, 7, 3);
-            graphics.FillRectangle(body, 1, 5, 14, 9);
-            graphics.DrawRectangle(outline, 1, 5, 13, 8);
-            return bitmap;
-        }
-
         protected override void OnLoad(EventArgs e)
         {
             base.OnLoad(e);
@@ -912,40 +710,23 @@ namespace ErrorReportLauncher
             }
 
             ApplyHeaderScale();
+            _tabs.ItemSize = new Size(S(106), S(32));
+            _flowPage.ApplyDpi(_scale);
             RefreshList();
-
-            int iconSize = Math.Max(16, S(16));
-            if (_browseIcon.Width != iconSize)
-            {
-                Bitmap icon = CreateFolderIcon(iconSize);
-                _browseButton.Image = icon;
-                _browseIcon.Dispose();
-                _browseIcon = icon;
-            }
 
             CenterToScreen();
         }
 
         private void ApplyHeaderScale()
         {
-            _header.Height = S(30);
+            _header.Height = Math.Max(S(30), TextRenderer.MeasureText("弹出次数", Font).Height + S(8));
             _header.ColumnStyles[0].Width = S(40);
             _header.ColumnStyles[1].Width = S(50);
             _header.ColumnStyles[3].Width = S(86);
             _header.ColumnStyles[4].Width = S(95);
-            _header.ColumnStyles[5].Width = S(70);
-            _header.ColumnStyles[6].Width = S(96);
-            _header.ColumnStyles[7].Width = S(56);
-            _header.ColumnStyles[8].Width = S(64);
+            _header.ColumnStyles[5].Width = S(56);
+            _header.ColumnStyles[6].Width = S(64);
         }
 
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing)
-            {
-                _browseIcon.Dispose();
-            }
-            base.Dispose(disposing);
-        }
     }
 }

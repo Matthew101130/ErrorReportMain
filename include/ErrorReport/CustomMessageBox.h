@@ -27,7 +27,7 @@ extern "C" {
 //
 // 返回值：
 //   MessageBoxW 的标准按钮 ID（IDOK / IDCANCEL / IDYES / IDNO /
-//   IDABORT / IDRETRY / IDIGNORE / IDCONTINUE / IDTRYAGAIN / IDHELP），
+//   IDABORT / IDRETRY / IDIGNORE / IDCONTINUE / IDTRYAGAIN），
 //   0 表示 MessageBoxW 失败；
 //   -2 表示按钮组合非法。
 //

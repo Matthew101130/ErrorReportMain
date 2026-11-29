@@ -134,7 +134,7 @@ if (answer == IDNO) {
 ```
 
 返回标准 `MessageBoxW` 按钮 ID（`IDOK` / `IDCANCEL` / `IDYES` / `IDNO` /
-`IDABORT` / `IDRETRY` / `IDIGNORE` / `IDCONTINUE` / `IDTRYAGAIN` / `IDHELP`）；
+`IDABORT` / `IDRETRY` / `IDIGNORE` / `IDCONTINUE` / `IDTRYAGAIN`）；
 `0` 表示 `MessageBoxW` 失败，`-2` 表示按钮组合非法。
 
 ## 目录结构
@@ -366,9 +366,6 @@ system DPI awareness；启动器用 [Launcher/DpiHelper.cs](Launcher/DpiHelper.c
 
 ## 官方启动器
 
-> **【开发中】输出结果功能**
-> 该功能仍在开发中，**非必要不要使用**；当前只把点击结果写入日志和 `ErrorReportVectors.cpp`，`Return`/文件上传尚未接入。
-
 `Launcher/` 提供一个可选的 C# WinForms 启动器，不想自己写调用程序时可以用它生成
 “点开就弹错误框”的 exe。它支持：
 
@@ -376,17 +373,11 @@ system DPI awareness；启动器用 [Launcher/DpiHelper.cs](Launcher/DpiHelper.c
 - “添加弹窗”打开原来的弹窗编辑界面：五个接口、各自参数、实时预览、确定/取消；
 - 每行右侧有编辑和删除按钮；行可以拖动调整顺序；
 - 弹出次数支持正整数；勾选“无限循环”后次数显示为 `∞` 并变灰，取消后恢复为 `1`；
-- **【开发中】**每个弹窗可勾选“输出结果”并填写名称；弹窗 n 次循环结束后把点击结果写成
-  `std::vector<int>` 形式的日志，例如 `vec1 = { 1, 1, 2 }`（非必要不要使用）；
-- **【开发中】**全部播放结束后自动在 exe 所在目录生成 `ErrorReportVectors.cpp`，内容为
-  `#include <vector>` 和勾选名称的实际 `std::vector<int> 名称 = { ... };`；
 - 如果无限循环弹窗不是最后一个，生成时会报错，因为后面的弹窗永远不会执行；
 - 日志文件夹可直接输入，也可点右侧文件夹图标浏览选择；
 - 可勾选“日志生成在运行文件夹”，让生成 exe 把日志写在自身所在目录，忽略上面的日志文件夹；
-- 弹窗组含有无限循环时，日志设置和结果输出控件会变灰，播放器会跳过整组的日志和结果导出；
+- 弹窗组含有无限循环时，日志设置会变灰，顺序播放器会跳过整组的日志；
 - 点击“生成 .exe”输出单文件播放器，x64 DLL 会一起写入 exe 末尾；生成物可以单独移动，不再需要旁边的 `ErrorReportMain.dll`。
-
-![弹窗组启动器](Launcher/launcher-group-output.png)
 
 ![弹窗编辑界面](Launcher/launcher-custom.png)
 
@@ -403,23 +394,27 @@ dotnet build Launcher/ErrorReportLauncher.csproj -c Release
 Launcher\bin\Release\net48\ErrorReportLauncher.exe
 ```
 
-启动器和生成的播放器需要 **.NET Framework 4.8**，当前按 **x64** 构建。启动器自身生成时
+启动器和顺序播放器需要 **.NET Framework 4.8**，当前按 **x64** 构建。启动器自身生成时
 需要同目录的 x64 `ErrorReportMain.dll`（`Launcher.zip` 已包含）；生成出的 exe 会把 x64 DLL
 内嵌，可以单独移动，不再需要外部 DLL。启动器/生成 exe 已内嵌 comctl32 v6 manifest；
 启动器通过 `DpiHelper` 读取实际 DPI 并手动缩放，不再需要 `ErrorReportLauncher.exe.config`，
 175% 缩放下会按物理像素渲染，不需要在兼容性里手动设置“替代高 DPI 缩放行为”。详细说明见
 [Launcher/README.md](Launcher/README.md)。
 
+### C++ 流程
+
+在“C++ 流程”页给弹窗设置调用名，然后导出源码包。编辑 `flow.cpp`，用 `show("调用名")` 获取按钮结果，编写自己的分支、循环和统计。
+选择完整的 MinGW-w64 工具链目录或 `g++.exe` 后，可以在启动器里测试编译环境，再生成 EXE。原生播放器将弹窗实现、配置和流程编进一个 EXE，可以单独复制给其他电脑。详见 [C++ 流程使用说明](Launcher/README.md#c-流程)。
+
 ### Windows 7 说明
 
 - Windows 7 没有官方“SP2”，最后版本是 **SP1**。这里按 Windows 7 SP1 x64 处理。
 - 系统必须已安装 **.NET Framework 4.8**；干净安装的 Win7 默认没有，不能保证“双击就开”。
-- 当前启动器和生成 exe 仅提供 **x64**；32 位 Win7 不能运行。
+- 当前启动器和顺序播放器仅提供 **x64**。C++ 流程播放器的架构取决于所选工具链。
 - DLL 已把 `_WIN32_WINNT` 设为 `0x0601`，并确认没有静态导入
   `GetDpiForWindow` / `AdjustWindowRectExForDpi` 等 Win10+ DPI API；这些调用在运行时动态加载，
   缺失时回退到 GDI。
-- 启动器在 Win7/8/8.1 上把次数/日志路径输入框退回系统原生 `EDIT` 控件，按钮和复选框由
-  comctl32 v6 使用系统视觉样式。
+- 启动器的输入框使用原生 `EDIT` 控件，Win7/8/8.1 上使用系统配色和按钮样式。
 - **不能承诺“所有元素自动变成 Win7 原生样子”**：弹窗组行、表头、拖拽柄、预览面板是应用自绘的，
   不会随系统自动变成 Win7 原生控件；要逐像素原生 Win7 外观必须整体改用系统控件。
 - 以上是静态兼容性检查，**没有在真实 Windows 7 机器上跑过**，因此不能给出 100% 保证。
@@ -455,7 +450,7 @@ Launcher\bin\Release\net48\ErrorReportLauncher.exe
 - `CustomMessageBox` 只能使用标准 MessageBox 按钮组合，按钮文本跟随系统语言，不支持自定义按钮文字或隐藏关闭按钮。
 - `CustomMessageBox` 的 `"|help"` 只会显示“帮助”按钮，不提供帮助内容的处理回调。
 - 启动器弹窗组最多 1000 个弹窗；无限循环弹窗必须是最后一个，否则生成时会报错。
-- 含有无限循环的弹窗组禁用日志和结果导出。需要停止无限循环时，只能结束播放器进程。
+- 含有无限循环的弹窗组禁用日志。需要停止无限循环时，只能结束播放器进程。
 - 启动器勾选“日志生成在运行文件夹”时，如果 exe 位于 Program Files 等只读目录，日志会写入失败；请改用可写目录。
 - 提示文本目前是简体中文硬编码，没有资源 DLL 或多语言切换。
 - 仓库没有自动化测试；可以使用 `Launcher/` 启动器手工生成并验证弹窗和日志。

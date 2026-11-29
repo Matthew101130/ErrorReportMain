@@ -66,17 +66,15 @@ namespace ErrorReportLauncher
                     ? config.Popups
                     : new List<PopupDefinition> { config };
                 bool writeLog = !popups.Exists(popup => popup.Infinite);
-                ValidatePopups(popups, writeLog);
+                ValidatePopups(popups);
 
                 EnsureModule(config);
                 string? logPath = writeLog ? StartLog(config, popups.Count) : null;
-                var outputVectors = new List<KeyValuePair<string, List<int>>>();
 
                 for (int popupIndex = 0; popupIndex < popups.Count; popupIndex++)
                 {
                     PopupDefinition popup = popups[popupIndex];
                     int iteration = 0;
-                    var outputValues = logPath is not null && popup.OutputResult ? new List<int>() : null;
                     while (popup.Infinite || iteration < popup.RepeatCount)
                     {
                         if (!popup.Infinite)
@@ -109,21 +107,7 @@ namespace ErrorReportLauncher
                                 MessageBoxIcon.Error);
                             return;
                         }
-
-                        outputValues?.Add(result);
                     }
-
-                    if (logPath is not null && outputValues is not null)
-                    {
-                        AppendOutputVector(logPath, popup.OutputName, outputValues);
-                        outputVectors.Add(
-                            new KeyValuePair<string, List<int>>(popup.OutputName, outputValues));
-                    }
-                }
-
-                if (logPath is not null)
-                {
-                    WriteVectorFile(logPath, outputVectors);
                 }
             }
             catch (Exception ex)
@@ -154,7 +138,7 @@ namespace ErrorReportLauncher
             };
         }
 
-        private static void ValidatePopups(IReadOnlyList<PopupDefinition> popups, bool writeLog)
+        private static void ValidatePopups(IReadOnlyList<PopupDefinition> popups)
         {
             if (popups.Count == 0)
             {
@@ -172,10 +156,6 @@ namespace ErrorReportLauncher
                 {
                     throw new InvalidOperationException(
                         "无限循环弹窗必须是最后一个；它后面的弹窗永远不会执行。");
-                }
-                if (writeLog && popup.OutputResult && string.IsNullOrWhiteSpace(popup.OutputName))
-                {
-                    throw new InvalidOperationException("输出 vector 名称不能为空。");
                 }
             }
         }
@@ -369,58 +349,6 @@ namespace ErrorReportLauncher
             }
 
             File.AppendAllText(path, builder.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-        }
-
-        private static void AppendOutputVector(string path, string name, IReadOnlyList<int> values)
-        {
-            var builder = new StringBuilder();
-            builder.AppendLine();
-            builder.AppendLine(
-                $"Output Vector: std::vector<int> {name} = {{ {string.Join(", ", values)} }};");
-            File.AppendAllText(
-                path,
-                builder.ToString(),
-                new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-        }
-
-        private static void WriteVectorFile(
-            string logPath,
-            IReadOnlyList<KeyValuePair<string, List<int>>> vectors)
-        {
-            if (vectors.Count == 0)
-            {
-                return;
-            }
-
-            string path = Path.Combine(AppContext.BaseDirectory, "ErrorReportVectors.cpp");
-            var builder = new StringBuilder();
-            builder.AppendLine("#include <vector>");
-            builder.AppendLine();
-            foreach (KeyValuePair<string, List<int>> vector in vectors)
-            {
-                builder.AppendLine(
-                    $"std::vector<int> {vector.Key} = {{ {string.Join(", ", vector.Value)} }};");
-            }
-
-            try
-            {
-                File.WriteAllText(
-                    path,
-                    builder.ToString(),
-                    new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
-                File.AppendAllText(
-                    logPath,
-                    $"Vector File: {path}{Environment.NewLine}",
-                    new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(
-                    "无法生成 vector 文件：\n" + ex.Message,
-                    "ErrorReportMain",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Error);
-            }
         }
 
         private static string GetFunctionName(ReportFunction function)
