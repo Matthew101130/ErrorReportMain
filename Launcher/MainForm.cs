@@ -368,7 +368,9 @@ namespace ErrorReportLauncher
             _useRuntimeFolder.Enabled = writeLog;
             UpdateLogFolderEnabledState();
 
-            if (infiniteIndex >= 0 && infiniteIndex != _popups.Count - 1)
+            bool invalidLoopOrder = infiniteIndex >= 0 && infiniteIndex != _popups.Count - 1;
+            _generateButton.Enabled = _popups.Count > 0 && !invalidLoopOrder;
+            if (invalidLoopOrder)
             {
                 _statusLabel.Text = "错误：无限循环弹窗必须是最后一个。";
                 _statusLabel.ForeColor = UseSystemColors ? SystemColors.WindowText : Color.Firebrick;
@@ -376,9 +378,16 @@ namespace ErrorReportLauncher
             }
 
             _statusLabel.ForeColor = MutedInk;
-            _statusLabel.Text = writeLog
-                ? $"{_popups.Count} 个弹窗"
-                : $"{_popups.Count} 个弹窗（无限循环，日志已禁用）";
+            if (_popups.Count == 0)
+            {
+                _statusLabel.Text = "请先添加至少一个弹窗。";
+            }
+            else
+            {
+                _statusLabel.Text = writeLog
+                    ? $"{_popups.Count} 个弹窗"
+                    : $"{_popups.Count} 个弹窗（无限循环，日志已禁用）";
+            }
         }
 
         private void RowsPanelDragOver(object? sender, DragEventArgs e)

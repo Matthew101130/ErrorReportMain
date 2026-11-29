@@ -1,4 +1,5 @@
 using System;
+using System.Drawing;
 using System.Windows.Forms;
 
 namespace ErrorReportLauncher
@@ -17,7 +18,9 @@ namespace ErrorReportLauncher
                 return;
             }
 
-            Application.Run(new MainForm());
+            using var icon = new Icon(typeof(MainForm), "Assets.Launcher.ico");
+            using var mainForm = new MainForm { Icon = icon };
+            Application.Run(mainForm);
         }
     }
 }
