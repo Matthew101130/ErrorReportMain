@@ -10,7 +10,7 @@ namespace ErrorReportLauncher
     {
         private const string SelectCompilerHelp = "点击「选目录…」选择完整的 MinGW-w64 根目录或 bin 目录，也可以点「选 g++.exe…」直接选择编译器。";
         private const string CompileFlags =
-            "-std=c++17 -O2 -static -municode -mwindows -finput-charset=UTF-8 " +
+            "-std=c++17 -O2 -static -municode -mwindows -finput-charset=UTF-8 -fdiagnostics-color=never " +
             "-D_WIN32_WINNT=0x0601 -DWINVER=0x0601 -DERRORREPORTMAIN_STATIC " +
             "-Wl,--major-subsystem-version,6,--minor-subsystem-version,1 ";
         private const string WindowsLibraries = " -luser32 -lgdi32 -lshell32";
@@ -137,6 +137,8 @@ namespace ErrorReportLauncher
                 RedirectStandardError = true,
             };
             start.EnvironmentVariables["PATH"] = _bin + Path.PathSeparator + start.EnvironmentVariables["PATH"];
+            // Keep GCC and binutils severity markers consistent across compiler installations.
+            start.EnvironmentVariables["LC_ALL"] = "C";
 
             using Process process = Process.Start(start) ?? throw new InvalidOperationException("无法启动编译工具。");
             var output = process.StandardOutput.ReadToEndAsync();
@@ -149,9 +151,22 @@ namespace ErrorReportLauncher
             string details = (output.GetAwaiter().GetResult() + Environment.NewLine + errors.GetAwaiter().GetResult()).Trim();
             if (process.ExitCode != 0)
             {
-                throw new InvalidOperationException(Path.GetFileName(executable) + " 执行失败。" + Environment.NewLine + details);
+                throw new ToolFailureException(Path.GetFileName(executable), process.ExitCode, directory, details);
             }
             return details;
+        }
+
+        internal sealed class ToolFailureException : Exception
+        {
+            public ToolFailureException(string tool, int exitCode, string directory, string output)
+                : base($"{tool} 执行失败（退出码 {exitCode}）。")
+            {
+                Directory = directory;
+                Output = output;
+            }
+
+            public string Directory { get; }
+            public string Output { get; }
         }
 
         private sealed class BuildFolder : IDisposable

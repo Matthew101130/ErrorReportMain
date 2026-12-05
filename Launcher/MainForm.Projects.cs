@@ -1,4 +1,6 @@
 using System;
+using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Windows.Forms;
@@ -16,6 +18,7 @@ namespace ErrorReportLauncher
         {
             ShortcutKeys = Keys.Control | Keys.Shift | Keys.S, Enabled = false,
         };
+        private readonly ToolStripMenuItem _openProjectFolderItem = new ToolStripMenuItem("打开项目文件夹") { Enabled = false };
         private readonly ToolStripMenuItem _saveAndExitItem = new ToolStripMenuItem("保存并退出") { Enabled = false };
         private ProjectMode? _projectMode;
         private string? _projectPath;
@@ -23,7 +26,7 @@ namespace ErrorReportLauncher
         private bool _projectChanged;
         private bool _restoringProject;
 
-        private void BuildProjectMenu()
+        private void BuildMenuBar()
         {
             var menu = new MenuStrip { BackColor = Canvas, ForeColor = Ink };
             var project = new ToolStripMenuItem("项目(&P)");
@@ -34,6 +37,7 @@ namespace ErrorReportLauncher
             project.DropDownOpening += (_, _) => PopulateRecentProjects(recent);
             _saveProjectItem.Click += (_, _) => SaveProject();
             _saveProjectAsItem.Click += (_, _) => SaveProject(saveAs: true);
+            _openProjectFolderItem.Click += (_, _) => OpenProjectFolder();
             _saveAndExitItem.Click += (_, _) => SaveAndExit();
             _flowPage.CompilingChanged += (_, _) =>
             {
@@ -42,10 +46,10 @@ namespace ErrorReportLauncher
             };
             project.DropDownItems.AddRange(new ToolStripItem[]
             {
-                create, open, recent, new ToolStripSeparator(), _saveProjectItem, _saveProjectAsItem,
+                create, open, recent, new ToolStripSeparator(), _saveProjectItem, _saveProjectAsItem, _openProjectFolderItem,
                 new ToolStripSeparator(), _saveAndExitItem,
             });
-            menu.Items.Add(project);
+            menu.Items.AddRange(new ToolStripItem[] { project, _editMenu, _generateMenu, CreateHelpMenu() });
             MainMenuStrip = menu;
             Controls.Add(menu);
         }
@@ -133,6 +137,7 @@ namespace ErrorReportLauncher
             _flowPage.Visible = mode == ProjectMode.CppFlow;
             _saveProjectItem.Enabled = _saveProjectAsItem.Enabled = true;
             _saveAndExitItem.Enabled = !_flowPage.IsCompiling;
+            ConfigureWorkflowMenus(mode);
             UpdateProjectTitle();
         }
 
@@ -145,10 +150,9 @@ namespace ErrorReportLauncher
                 _popups.AddRange(project.Popups);
                 _logFolder.Text = project.LogFolder;
                 _useRuntimeFolder.Checked = project.UseRuntimeFolder;
-                RefreshList();
+                RefreshList(0);
                 _flowPage.RestoreProject(project);
-                _projectPath = path;
-                _openedProject = project;
+                SetProjectLocation(project, path);
                 _projectChanged = false;
                 ChooseProjectMode(project.Mode);
                 UpdateProjectTitle();
@@ -208,8 +212,7 @@ namespace ErrorReportLauncher
                     project.SaveInFolder(path!, _openedProject!, _flowPage.ProjectFlowBaseline);
                 }
                 _flowPage.UseSavedProject(project);
-                _projectPath = path;
-                _openedProject = project;
+                SetProjectLocation(project, path!);
                 _projectChanged = false;
                 UpdateProjectTitle();
                 if (createFolder)
@@ -223,6 +226,38 @@ namespace ErrorReportLauncher
                 MessageBox.Show(this, "无法保存项目。\n\n" + error.Message, "保存项目失败",
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return false;
+            }
+        }
+
+        private void SetProjectLocation(LauncherProject project, string path)
+        {
+            _openedProject = project;
+            _projectPath = path;
+            _openProjectFolderItem.Enabled = true;
+        }
+
+        private void OpenProjectFolder()
+        {
+            if (Path.GetDirectoryName(_projectPath) is not string directory)
+            {
+                return;
+            }
+            try
+            {
+                if (!Directory.Exists(directory))
+                {
+                    throw new DirectoryNotFoundException("项目文件夹已移动、删除或无法访问。");
+                }
+                using Process? explorer = Process.Start(new ProcessStartInfo(directory)
+                {
+                    UseShellExecute = true,
+                    Verb = "open",
+                });
+            }
+            catch (Exception error) when (error is Win32Exception || error is DirectoryNotFoundException)
+            {
+                MessageBox.Show(this, error.Message + "\n\n" + directory, "无法打开项目文件夹",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 

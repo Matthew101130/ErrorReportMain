@@ -28,6 +28,7 @@ namespace ErrorReportLauncher
 
         private float _scale = 1F;
         private int _rowHeight = 44;
+        private int _selectedSequenceIndex = -1;
         private bool _repositioning;
 
         internal MainForm(Action<LauncherProject?, string?> showProjectWindow)
@@ -42,7 +43,7 @@ namespace ErrorReportLauncher
             AutoScaleMode = AutoScaleMode.None;
 
             _flowPage = new CppFlowPage(_popups,
-                () => AddPopup(editCallName: true), index => EditPopup(index, editCallName: true), DeletePopup);
+                () => AddPopup(editCallName: true), index => EditPopup(index, editCallName: true), CopyPopup, DeletePopup);
             _flowPage.ProjectChanged += (_, _) => MarkProjectChanged();
             CreateControls();
             _sequencePage = BuildSequencePage();
@@ -51,7 +52,7 @@ namespace ErrorReportLauncher
             var workspace = new Panel { Dock = DockStyle.Fill };
             workspace.Controls.AddRange(new[] { _sequencePage, _flowPage, _modePicker });
             Controls.Add(workspace);
-            BuildProjectMenu();
+            BuildMenuBar();
             _popups.Add(new PopupDefinition
             {
                 Function = ReportFunction.DllMissing,
@@ -123,7 +124,7 @@ namespace ErrorReportLauncher
             list.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             list.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             list.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            list.Controls.Add(SectionHeader("弹窗列表", "拖动左侧手柄调整顺序"), 0, 0);
+            list.Controls.Add(SectionHeader("弹窗列表", "点击选中一行 · 拖动手柄排序"), 0, 0);
 
             BuildHeader();
             list.Controls.Add(_header, 0, 1);
@@ -188,7 +189,7 @@ namespace ErrorReportLauncher
         {
             _header.Dock = DockStyle.Top;
             _header.Height = S(30);
-            _header.ColumnCount = 7;
+            _header.ColumnCount = 8;
             _header.RowCount = 1;
             _header.Margin = new Padding(0);
             _header.BackColor = Canvas;
@@ -200,6 +201,7 @@ namespace ErrorReportLauncher
             _header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(86)));
             _header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(95)));
             _header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(56)));
+            _header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(56)));
             _header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(64)));
             _header.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
@@ -208,7 +210,7 @@ namespace ErrorReportLauncher
             AddHeaderLabel("弹窗", 2, 1);
             AddHeaderLabel("弹出次数", 3, 1);
             AddHeaderLabel("无限循环", 4, 1);
-            AddHeaderLabel("操作", 5, 2);
+            AddHeaderLabel("操作", 5, 3);
         }
 
         private void AddHeaderLabel(string text, int column, int span)
@@ -235,7 +237,7 @@ namespace ErrorReportLauncher
             e.Graphics.DrawLine(pen, 0, _header.Height - 1, _header.Width, _header.Height - 1);
         }
 
-        private void RefreshList()
+        private void RefreshList(int? preferredIndex = null)
         {
             _rowsPanel.SuspendLayout();
             foreach (PopupRowControl row in _rows)
@@ -244,6 +246,8 @@ namespace ErrorReportLauncher
             }
             _rows.Clear();
             _rowsPanel.Controls.Clear();
+            _selectedSequenceIndex = _popups.Count == 0 ? -1
+                : Math.Min(preferredIndex ?? Math.Max(0, _selectedSequenceIndex), _popups.Count - 1);
 
             _rowHeight = S(44);
             for (int i = 0; i < _popups.Count; i++)
@@ -254,7 +258,9 @@ namespace ErrorReportLauncher
                 row.DragOver += RowsPanelDragOver;
                 row.DragDrop += RowsPanelDragDrop;
                 row.EditRequested += (_, _) => EditPopup(index);
+                row.CopyRequested += (_, _) => CopyPopup(index);
                 row.DeleteRequested += (_, _) => DeletePopup(index);
+                row.SelectionRequested += (_, _) => SelectSequenceRow(index);
                 row.Changed += (_, _) =>
                 {
                     UpdateStatus();
@@ -262,12 +268,33 @@ namespace ErrorReportLauncher
                 };
                 _rows.Add(row);
                 _rowsPanel.Controls.Add(row);
+                row.SelectRow(index == _selectedSequenceIndex);
             }
 
             _rowsPanel.ResumeLayout(performLayout: false);
             RepositionRows();
+            if (preferredIndex.HasValue && _selectedSequenceIndex >= 0 && _projectMode == ProjectMode.Sequential)
+            {
+                _rowsPanel.ScrollControlIntoView(_rows[_selectedSequenceIndex]);
+            }
             UpdateStatus();
-            _flowPage.RefreshPopups();
+            _flowPage.RefreshPopups(preferredIndex);
+            _updatePopupMenuActions?.Invoke();
+        }
+
+        private void SelectSequenceRow(int index)
+        {
+            if (index == _selectedSequenceIndex || index < 0 || index >= _rows.Count)
+            {
+                return;
+            }
+            if (_selectedSequenceIndex >= 0 && _selectedSequenceIndex < _rows.Count)
+            {
+                _rows[_selectedSequenceIndex].SelectRow(false);
+            }
+            _selectedSequenceIndex = index;
+            _rows[index].SelectRow(true);
+            _updatePopupMenuActions?.Invoke();
         }
 
         private void RepositionRows()
@@ -311,20 +338,15 @@ namespace ErrorReportLauncher
         {
             try
             {
-                int number = _popups.Count + 1;
-                while (_popups.Any(item => item.CallName == "popup" + number))
-                {
-                    number++;
-                }
                 using var editor = new PopupEditorForm(null, isEdit: false,
-                    editCallName ? name => ValidateCallName(name, null) : null, "popup" + number);
+                    editCallName ? name => ValidateCallName(name, null) : null, NextPopupCallName());
                 if (editor.ShowDialog(this) == DialogResult.OK && editor.Result is not null)
                 {
                     PopupDefinition popup = editor.Result;
                     popup.RepeatCount = 1;
                     popup.Infinite = false;
                     _popups.Add(popup);
-                    RefreshList();
+                    RefreshList(_popups.Count - 1);
                     MarkProjectChanged();
                 }
             }
@@ -346,9 +368,36 @@ namespace ErrorReportLauncher
                 popup.RepeatCount = old.RepeatCount;
                 popup.Infinite = old.Infinite;
                 _popups[index] = popup;
-                RefreshList();
+                RefreshList(index);
                 MarkProjectChanged();
             }
+        }
+
+        private string NextPopupCallName()
+        {
+            int number = _popups.Count + 1;
+            while (_popups.Any(item => item.CallName == "popup" + number))
+            {
+                number++;
+            }
+            return "popup" + number;
+        }
+
+        private void CopyPopup(int index)
+        {
+            PopupDefinition copy = _popups[index].Clone();
+            copy.CallName = NextPopupCallName();
+            int insertion = index + 1;
+            if (_projectMode == ProjectMode.Sequential && copy.Infinite)
+            {
+                // Leave the infinite step at the end and let its copy run once before it.
+                copy.Infinite = false;
+                copy.RepeatCount = 1;
+                insertion = index;
+            }
+            _popups.Insert(insertion, copy);
+            RefreshList(insertion);
+            MarkProjectChanged();
         }
 
         private string? ValidateCallName(string name, PopupDefinition? current)
@@ -375,7 +424,7 @@ namespace ErrorReportLauncher
             if (result == DialogResult.Yes)
             {
                 _popups.RemoveAt(index);
-                RefreshList();
+                RefreshList(index);
                 MarkProjectChanged();
             }
         }
@@ -449,7 +498,7 @@ namespace ErrorReportLauncher
             }
             target = Math.Max(0, Math.Min(target, _popups.Count));
             _popups.Insert(target, popup);
-            RefreshList();
+            RefreshList(target);
             MarkProjectChanged();
         }
 
@@ -754,7 +803,8 @@ namespace ErrorReportLauncher
             _header.ColumnStyles[3].Width = S(86);
             _header.ColumnStyles[4].Width = S(95);
             _header.ColumnStyles[5].Width = S(56);
-            _header.ColumnStyles[6].Width = S(64);
+            _header.ColumnStyles[6].Width = S(56);
+            _header.ColumnStyles[7].Width = S(64);
         }
 
     }
