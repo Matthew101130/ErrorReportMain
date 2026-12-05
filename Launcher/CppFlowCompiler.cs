@@ -77,7 +77,8 @@ namespace ErrorReportLauncher
             return target;
         }
 
-        public string Build(IReadOnlyList<PopupDefinition> popups, string code, string? package, string output, bool replaceExisting)
+        public string Build(IReadOnlyList<PopupDefinition> popups, string code,
+            IReadOnlyDictionary<string, string>? package, string output, bool replaceExisting)
         {
             using var build = new BuildFolder();
             string target = ReadTarget(build.Path);

@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="$(ApplicationIcon)" LogicalName="$(RootNamespace).Assets.Launcher.ico" />
+    <EmbeddedResource Include="Assets\Project.ico" LogicalName="$(RootNamespace).Assets.Project.ico" />
     <EmbeddedResource Include="CppFlow\*" LogicalName="CppFlow/%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\pch.h;..\framework.h;..\LICENSE" LogicalName="CppFlow/%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\src\**\*.cpp" Exclude="..\src\dllmain.cpp"

@@ -3,9 +3,11 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Security;
 using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using Microsoft.Win32;
 using static ErrorReportLauncher.UiTheme;
 
 namespace ErrorReportLauncher
@@ -13,6 +15,8 @@ namespace ErrorReportLauncher
     internal sealed class CppFlowPage : UserControl
     {
         private const int EditorLimit = 4000;
+        private const string CompilerSettingsKey = @"Software\ErrorReportMain\Launcher";
+        private const string CompilerSettingsValue = "CompilerPath";
         private const string CompilerTestDescription = "测试会用所选编译器编译一个内置的小程序，检查生成 Windows EXE 所需的配套文件。";
         private readonly IReadOnlyList<PopupDefinition> _popups;
         private readonly DataGridView _grid = new DataGridView();
@@ -36,11 +40,22 @@ namespace ErrorReportLauncher
         private string? _detailsExplanation;
         private string _defaultTemplate = string.Empty;
         private string _draft = string.Empty;
-        private string? _package;
+        private string? _projectFlowPath;
+        private string? _externalSourcePath;
+        private string? _importedPackageDirectory;
+        private Dictionary<string, string>? _savedPackage;
+        private readonly string _initialCompilerPath;
         private bool _loadingCode;
         private bool _compiling;
 
-        private bool IsDefaultTemplate => _source.TextLength == 0 && _draft == _defaultTemplate;
+        private bool IsDefaultTemplate => _externalSourcePath is null && _savedPackage is null &&
+            _importedPackageDirectory is null && _draft == _defaultTemplate;
+        private bool HasImportedSource => _externalSourcePath is not null || _importedPackageDirectory is not null || _savedPackage is not null;
+
+        public event EventHandler? ProjectChanged;
+        public event EventHandler? CompilingChanged;
+        public bool IsCompiling => _compiling;
+        public string? ProjectFlowBaseline { get; private set; }
 
         public CppFlowPage(IReadOnlyList<PopupDefinition> popups, Action add, Action<int> edit, Action<int> delete)
         {
@@ -143,7 +158,7 @@ namespace ErrorReportLauncher
             StyleButton(_clearCode);
             _clearCode.Click += (_, _) =>
             {
-                string warning = _source.TextLength > 0
+                string warning = HasImportedSource
                     ? "将清空代码并解除导入，原文件会保留。是否继续？"
                     : "将清空编辑框中的代码。是否继续？";
                 if (ConfirmDiscard(_clearCode.Text, warning))
@@ -155,7 +170,7 @@ namespace ErrorReportLauncher
             StyleButton(_restoreTemplate);
             _restoreTemplate.Click += (_, _) =>
             {
-                string warning = _source.TextLength > 0
+                string warning = HasImportedSource
                     ? "将解除导入并替换编辑框中的代码，用当前弹窗列表重新生成模板。原文件会保留。是否继续？"
                     : "将丢弃编辑框中的改动，用当前弹窗列表重新生成模板。是否继续？";
                 if (ConfirmDiscard(_restoreTemplate.Text, warning))
@@ -215,6 +230,8 @@ namespace ErrorReportLauncher
             root.Controls.Add(NewFooter(_status, _details, NewButtons(_probe, _build)), 0, 2);
             SetStatus("可直接编辑简短流程，或导入 C++ 文件。");
             Controls.Add(root);
+            _initialCompilerPath = ReadCompilerPreference();
+            _compiler.Text = _initialCompilerPath;
             UpdateActions();
             ApplyDpi(1F);
         }
@@ -244,7 +261,7 @@ namespace ErrorReportLauncher
                 _grid.CurrentCell = _grid.Rows[Math.Min(selectedIndex, _grid.Rows.Count - 1)].Cells[0];
             }
             bool followingTemplate = IsDefaultTemplate;
-            _defaultTemplate = NormalizeCode(CppFlowProject.GenerateTemplate(_popups.Select(popup => popup.CallName)));
+            _defaultTemplate = CppFlowProject.NormalizeCode(CppFlowProject.GenerateTemplate(_popups.Select(popup => popup.CallName)));
             if (followingTemplate)
             {
                 DisplayCode(_defaultTemplate);
@@ -255,13 +272,66 @@ namespace ErrorReportLauncher
             }
         }
 
+        public void CaptureProject(LauncherProject project, bool createFolder)
+        {
+            if (project.Mode == ProjectMode.CppFlow || _projectFlowPath is not null || !IsDefaultTemplate)
+            {
+                // Save As can back up the draft when the original flow has conflicting edits.
+                project.FlowCode = createFolder && _draft == ProjectFlowBaseline ? CodeForOutput() : _draft;
+            }
+            project.PackagePath = _importedPackageDirectory;
+            project.FlowPackage = _savedPackage;
+        }
+
+        public void RestoreProject(LauncherProject project)
+        {
+            SetProjectSource(project);
+            DisplayCode(project.FlowCode ?? _defaultTemplate);
+            SetStatus("已打开项目。");
+        }
+
+        public void UseSavedProject(LauncherProject project)
+        {
+            SetProjectSource(project);
+            if (project.FlowCode is string code && code != _draft)
+            {
+                DisplayCode(code);
+            }
+            else
+            {
+                UpdateActions();
+            }
+        }
+
+        private void SetProjectSource(LauncherProject project)
+        {
+            _projectFlowPath = project.UsesProjectFolder ? project.FlowSourcePath : null;
+            ProjectFlowBaseline = _projectFlowPath is null ? null : project.FlowCode;
+            _externalSourcePath = project.UsesProjectFolder ? null : project.FlowSourcePath;
+            _source.Text = _externalSourcePath ?? _projectFlowPath ?? string.Empty;
+            _importedPackageDirectory = project.PackagePath;
+            _savedPackage = project.FlowPackage;
+        }
+
+        private Dictionary<string, string>? GetPackageFiles() => _importedPackageDirectory is string directory
+            ? CppFlowProject.ReadPackage(directory) : _savedPackage;
+
+        private string CodeForOutput()
+        {
+            if (_externalSourcePath is not null || _projectFlowPath is null || !File.Exists(_projectFlowPath))
+            {
+                return _draft;
+            }
+            return CppFlowProject.ResolveProjectCode(_draft, ProjectFlowBaseline, CppFlowProject.ReadCode(_projectFlowPath));
+        }
+
         private void EditCode()
         {
             if (_loadingCode)
             {
                 return;
             }
-            _draft = NormalizeCode(_template.Text);
+            _draft = CppFlowProject.NormalizeCode(_template.Text);
             if (_draft.Length > EditorLimit)
             {
                 DisplayCode(_draft);
@@ -270,13 +340,12 @@ namespace ErrorReportLauncher
             {
                 UpdateActions();
             }
+            ProjectChanged?.Invoke(this, EventArgs.Empty);
         }
-
-        private static string NormalizeCode(string code) => code.Replace("\r\n", "\n").Replace('\r', '\n');
 
         private void DisplayCode(string code)
         {
-            _draft = NormalizeCode(code);
+            _draft = CppFlowProject.NormalizeCode(code);
             bool truncated = _draft.Length > EditorLimit;
             int visibleLength = truncated ? EditorLimit : _draft.Length;
             if (truncated && char.IsHighSurrogate(_draft[visibleLength - 1]) && char.IsLowSurrogate(_draft[visibleLength]))
@@ -302,11 +371,11 @@ namespace ErrorReportLauncher
 
         private void UpdateActions()
         {
-            bool imported = _source.TextLength > 0;
-            bool hasDefinitions = _package is not null || _popups.Count > 0;
+            bool imported = HasImportedSource;
+            bool hasDefinitions = _importedPackageDirectory is not null || _savedPackage is not null || _popups.Count > 0;
             bool hasCompiler = !string.IsNullOrWhiteSpace(_compiler.Text);
             bool hasCode = !string.IsNullOrWhiteSpace(_draft);
-            _refresh.Enabled = imported;
+            _refresh.Enabled = _source.TextLength > 0;
             _restoreTemplate.Enabled = !IsDefaultTemplate;
             _clearCode.Enabled = _draft.Length > 0 || imported;
             _exportPackage.Enabled = hasDefinitions;
@@ -336,6 +405,7 @@ namespace ErrorReportLauncher
             DetachSource();
             DisplayCode(string.Empty);
             SetStatus("已清空，可以从头编写流程。");
+            ProjectChanged?.Invoke(this, EventArgs.Empty);
             _template.Focus();
         }
 
@@ -356,7 +426,7 @@ namespace ErrorReportLauncher
             }
             try
             {
-                string exported = CppFlowProject.Create(dialog.SelectedPath, _popups, _draft, _package);
+                string exported = CppFlowProject.Create(dialog.SelectedPath, _popups, CodeForOutput(), GetPackageFiles());
                 SetStatus("已导出完整源码。", exported);
             }
             catch (Exception error)
@@ -376,9 +446,32 @@ namespace ErrorReportLauncher
 
         private void RefreshSource()
         {
-            if (ConfirmDiscard(_refresh.Text, "刷新会丢弃编辑框中的改动，并重新读取原文件。是否继续？"))
+            if (_source.TextLength == 0 || !ConfirmDiscard(_refresh.Text, "刷新会丢弃编辑框中的改动，并重新读取磁盘上的源码。是否继续？"))
             {
-                ReadSource(_source.Text, refreshed: true);
+                return;
+            }
+            if (_externalSourcePath is string originalPath)
+            {
+                ReadSource(originalPath, refreshed: true);
+            }
+            else if (_projectFlowPath is string projectPath)
+            {
+                ReadProjectSource(projectPath);
+            }
+        }
+
+        private void ReadProjectSource(string path)
+        {
+            try
+            {
+                string code = CppFlowProject.ReadCode(path);
+                ProjectFlowBaseline = code;
+                DisplayCode(code);
+                SetStatus("已重新读取项目中的 flow.cpp。", path);
+            }
+            catch (Exception error)
+            {
+                SetStatus("无法读取项目源码", error.Message, error: true);
             }
         }
 
@@ -387,12 +480,15 @@ namespace ErrorReportLauncher
             DetachSource();
             DisplayCode(_defaultTemplate);
             SetStatus("已恢复生成的模板。");
+            ProjectChanged?.Invoke(this, EventArgs.Empty);
         }
 
         private void DetachSource()
         {
-            _source.Clear();
-            _package = null;
+            _externalSourcePath = null;
+            _source.Text = _projectFlowPath ?? string.Empty;
+            _importedPackageDirectory = null;
+            _savedPackage = null;
         }
 
         private bool ConfirmDiscard(string title, string message) =>
@@ -401,23 +497,65 @@ namespace ErrorReportLauncher
 
         private void ReadSource(string path, bool refreshed)
         {
+            if (_externalSourcePath is null && string.Equals(path, _projectFlowPath, StringComparison.OrdinalIgnoreCase))
+            {
+                ReadProjectSource(path);
+                return;
+            }
             try
             {
-                using var reader = new StreamReader(path, new UTF8Encoding(false, true), detectEncodingFromByteOrderMarks: true);
-                string code = reader.ReadToEnd();
+                string code = CppFlowProject.ReadCode(path);
                 string? package = CppFlowProject.FindPackage(path);
+                _externalSourcePath = path;
                 _source.Text = path;
-                _package = package;
+                _importedPackageDirectory = package;
+                _savedPackage = null;
                 DisplayCode(code);
                 SetStatus(refreshed ? "已重新读取原文件。" : "已导入。框内编辑仅用于本次编译或导出。", path);
+                ProjectChanged?.Invoke(this, EventArgs.Empty);
             }
             catch (DecoderFallbackException)
             {
                 SetStatus("无法读取源码", "请将 C++ 文件另存为 UTF-8 后重试。", error: true);
             }
+            catch (IOException error) when (refreshed && (error is FileNotFoundException || error is DirectoryNotFoundException))
+            {
+                SetStatus("找不到原始源码", "可重新导入文件，或继续使用项目中的代码。", error: true);
+            }
             catch (Exception error)
             {
                 SetStatus("无法读取源码", error.Message, error: true);
+            }
+        }
+
+        private static string ReadCompilerPreference()
+        {
+            try
+            {
+                using RegistryKey? key = Registry.CurrentUser.OpenSubKey(CompilerSettingsKey);
+                return key?.GetValue(CompilerSettingsValue) as string ?? string.Empty;
+            }
+            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException || error is SecurityException)
+            {
+                return string.Empty;
+            }
+        }
+
+        public void SaveCompilerPreference()
+        {
+            string path = _compiler.Text.Trim();
+            if (path == _initialCompilerPath)
+            {
+                return;
+            }
+            try
+            {
+                using RegistryKey? key = Registry.CurrentUser.CreateSubKey(CompilerSettingsKey);
+                key?.SetValue(CompilerSettingsValue, path, RegistryValueKind.String);
+            }
+            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException || error is SecurityException)
+            {
+                // A restricted Windows account can still select a compiler for the current session.
             }
         }
 
@@ -466,12 +604,17 @@ namespace ErrorReportLauncher
                 }
                 string output = dialog.FileName;
                 bool replaceExisting = File.Exists(output);
-                string code = _draft;
-                string? package = _package;
+                string code = CodeForOutput();
+                string? packageDirectory = _importedPackageDirectory;
+                var savedPackage = _savedPackage;
                 PopupDefinition[] popups = _popups.Select(popup => popup.Clone()).ToArray();
                 SetStatus("正在编译…");
                 SetCompiling(true);
-                string details = await Task.Run(() => compiler.Build(popups, code, package, output, replaceExisting));
+                string details = await Task.Run(() =>
+                {
+                    var package = packageDirectory is null ? savedPackage : CppFlowProject.ReadPackage(packageDirectory);
+                    return compiler.Build(popups, code, package, output, replaceExisting);
+                });
                 SetStatus("已生成 " + Path.GetFileName(output), output + Environment.NewLine + details);
             }
             catch (Exception error)
@@ -506,9 +649,14 @@ namespace ErrorReportLauncher
 
         private void SetCompiling(bool busy)
         {
+            if (_compiling == busy)
+            {
+                return;
+            }
             _compiling = busy;
             _content.Enabled = _paths.Enabled = !busy;
             UpdateActions();
+            CompilingChanged?.Invoke(this, EventArgs.Empty);
         }
 
         private void SetStatus(string message, string? details = null, bool error = false,

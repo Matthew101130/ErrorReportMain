@@ -16,7 +16,47 @@ namespace ErrorReportLauncher
         private const string FlowHeader = "PopupFlow.h";
         private static readonly Encoding Utf8 = new UTF8Encoding(false);
 
-        public static string Create(string parent, IReadOnlyList<PopupDefinition> popups, string code, string? package)
+        public static string NormalizeCode(string code) => code.Replace("\r\n", "\n").Replace('\r', '\n');
+
+        public static string ResolveProjectCode(string draft, string? baseline, string? disk)
+        {
+            if (disk is null || disk == baseline || draft == disk)
+            {
+                return draft;
+            }
+            if (draft == baseline)
+            {
+                return disk;
+            }
+            throw new IOException("编辑框和磁盘上的 flow.cpp 都有修改。请先另存为备份，或刷新源码后继续编辑。");
+        }
+
+        public static string ReadCode(string path)
+        {
+            using var reader = new StreamReader(path, new UTF8Encoding(false, true), detectEncodingFromByteOrderMarks: true);
+            return NormalizeCode(reader.ReadToEnd());
+        }
+
+        public static void WriteReferenceHeader(string destination)
+        {
+            using Stream data = typeof(CppFlowProject).Assembly.GetManifestResourceStream(ResourcePrefix + FlowHeader)!;
+            using var file = new FileStream(Path.Combine(destination, FlowHeader), FileMode.CreateNew);
+            data.CopyTo(file);
+        }
+
+        public static void WritePackageSnapshot(string destination, IReadOnlyDictionary<string, string> package)
+        {
+            Directory.CreateDirectory(destination);
+            foreach (string name in GetPackageFileNames().Where(package.ContainsKey))
+            {
+                string path = GetProjectPath(destination, name);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                WriteImportedFile(package, name, path);
+            }
+        }
+
+        public static string Create(string parent, IReadOnlyList<PopupDefinition> popups, string code,
+            IReadOnlyDictionary<string, string>? package)
         {
             string project = Path.Combine(parent, "ErrorReportFlow");
             for (int index = 2; Directory.Exists(project) || File.Exists(project); index++)
@@ -35,7 +75,22 @@ namespace ErrorReportLauncher
                 ? directory : null;
         }
 
-        public static void WritePackage(string destination, IReadOnlyList<PopupDefinition> popups, string code, string? package)
+        public static Dictionary<string, string> ReadPackage(string directory)
+        {
+            var package = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (string name in GetPackageFileNames())
+            {
+                string path = GetProjectPath(directory, name);
+                if (File.Exists(path))
+                {
+                    package.Add(name, Convert.ToBase64String(File.ReadAllBytes(path)));
+                }
+            }
+            return package;
+        }
+
+        public static void WritePackage(string destination, IReadOnlyList<PopupDefinition> popups, string code,
+            IReadOnlyDictionary<string, string>? package)
         {
             if (package is null)
             {
@@ -46,10 +101,11 @@ namespace ErrorReportLauncher
             var assembly = typeof(CppFlowProject).Assembly;
             foreach (string resource in assembly.GetManifestResourceNames().Where(IsProjectResource))
             {
-                string path = GetProjectPath(destination, resource);
+                string name = GetResourcePath(resource);
+                string path = GetProjectPath(destination, name);
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                 // The current API header also works with previously exported two-field PopupResult definitions.
-                if (package is null || resource == ResourcePrefix + FlowHeader)
+                if (package is null || name == FlowHeader)
                 {
                     using Stream data = assembly.GetManifestResourceStream(resource)!;
                     using var file = new FileStream(path, FileMode.CreateNew);
@@ -57,12 +113,7 @@ namespace ErrorReportLauncher
                 }
                 else
                 {
-                    string source = GetProjectPath(package, resource);
-                    if (!File.Exists(source))
-                    {
-                        throw new FileNotFoundException("源码包缺少文件，请复制整个项目文件夹：" + source);
-                    }
-                    File.Copy(source, path);
+                    WriteImportedFile(package, name, path);
                 }
             }
 
@@ -73,15 +124,31 @@ namespace ErrorReportLauncher
             }
             else
             {
-                File.Copy(Path.Combine(package, PopupsFile), definitions);
+                WriteImportedFile(package, PopupsFile, definitions);
             }
             WriteNewFile(Path.Combine(destination, FlowFile), code);
         }
 
         private static bool IsProjectResource(string name) => name.StartsWith(ResourcePrefix, StringComparison.Ordinal);
 
-        private static string GetProjectPath(string project, string resource) =>
-            Path.Combine(project, resource.Substring(ResourcePrefix.Length).Replace('/', Path.DirectorySeparatorChar));
+        private static IEnumerable<string> GetPackageFileNames() => typeof(CppFlowProject).Assembly.GetManifestResourceNames()
+            .Where(IsProjectResource).Select(GetResourcePath).Where(name => name != FlowHeader).Append(PopupsFile);
+
+        private static string GetResourcePath(string resource) => resource.Substring(ResourcePrefix.Length);
+
+        private static string GetProjectPath(string project, string name) =>
+            Path.Combine(project, name.Replace('/', Path.DirectorySeparatorChar));
+
+        private static void WriteImportedFile(IReadOnlyDictionary<string, string> package, string name, string destination)
+        {
+            if (!package.TryGetValue(name, out string data))
+            {
+                throw new FileNotFoundException("源码包缺少文件，请重新导入完整源码包中的流程文件：" + name);
+            }
+            byte[] bytes = Convert.FromBase64String(data);
+            using var file = new FileStream(destination, FileMode.CreateNew);
+            file.Write(bytes, 0, bytes.Length);
+        }
 
         private static void WriteNewFile(string path, string text)
         {
