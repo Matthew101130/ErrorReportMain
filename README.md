@@ -5,8 +5,6 @@ ErrorReportMain 是一套 Windows 弹窗工具。DLL 提供经典系统错误样
 - **想直接生成可运行的 EXE**，使用[官方启动器](Launcher/README.md)。它支持按顺序播放，也能用 C++ 根据按钮结果决定下一步。
 - **想在自己的程序中显示弹窗**，使用下面的 DLL 接入示例。公共头文件和 DLL 导入库适用于 C 和 C++，其他语言可以通过 C 接口调用。
 
-![DLL 缺失样式的示例弹窗](Launcher/generated-popup.png)
-
 ## 在程序中使用 DLL
 
 选择与**调用进程**同架构的 DLL。链接导入库时，给工程添加 `include/` 包含目录和同架构的 `ErrorReportMain.lib`，运行时将 `ErrorReportMain.dll` 放在应用程序所在目录。
