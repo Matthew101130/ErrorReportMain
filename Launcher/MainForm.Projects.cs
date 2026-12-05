@@ -16,6 +16,7 @@ namespace ErrorReportLauncher
         {
             ShortcutKeys = Keys.Control | Keys.Shift | Keys.S, Enabled = false,
         };
+        private readonly ToolStripMenuItem _saveAndExitItem = new ToolStripMenuItem("保存并退出") { Enabled = false };
         private ProjectMode? _projectMode;
         private string? _projectPath;
         private LauncherProject? _openedProject;
@@ -28,16 +29,47 @@ namespace ErrorReportLauncher
             var project = new ToolStripMenuItem("项目(&P)");
             var create = new ToolStripMenuItem("新建项目", null, (_, _) => _showProjectWindow(null, null), Keys.Control | Keys.N);
             var open = new ToolStripMenuItem("打开项目…", null, (_, _) => OpenProject(), Keys.Control | Keys.O);
+            var recent = new ToolStripMenuItem("最近打开的项目");
+            recent.DropDown.ShowItemToolTips = true;
+            project.DropDownOpening += (_, _) => PopulateRecentProjects(recent);
             _saveProjectItem.Click += (_, _) => SaveProject();
             _saveProjectAsItem.Click += (_, _) => SaveProject(saveAs: true);
-            _flowPage.CompilingChanged += (_, _) => open.Enabled = !_flowPage.IsCompiling;
+            _saveAndExitItem.Click += (_, _) => SaveAndExit();
+            _flowPage.CompilingChanged += (_, _) =>
+            {
+                open.Enabled = recent.Enabled = !_flowPage.IsCompiling;
+                _saveAndExitItem.Enabled = _projectMode.HasValue && !_flowPage.IsCompiling;
+            };
             project.DropDownItems.AddRange(new ToolStripItem[]
             {
-                create, open, new ToolStripSeparator(), _saveProjectItem, _saveProjectAsItem,
+                create, open, recent, new ToolStripSeparator(), _saveProjectItem, _saveProjectAsItem,
+                new ToolStripSeparator(), _saveAndExitItem,
             });
             menu.Items.Add(project);
             MainMenuStrip = menu;
             Controls.Add(menu);
+        }
+
+        private void PopulateRecentProjects(ToolStripMenuItem menu)
+        {
+            foreach (ToolStripItem item in menu.DropDownItems.Cast<ToolStripItem>().ToArray())
+            {
+                item.Dispose();
+            }
+            string[] paths = RecentProjects.Load();
+            if (paths.Length == 0)
+            {
+                menu.DropDownItems.Add(new ToolStripMenuItem("暂无最近打开的项目") { Enabled = false });
+                return;
+            }
+            foreach (string path in paths)
+            {
+                string name = Path.GetFileNameWithoutExtension(path).Replace("&", "&&");
+                menu.DropDownItems.Add(new ToolStripMenuItem(name, null, (_, _) => OpenProjectFile(path))
+                {
+                    ToolTipText = path,
+                });
+            }
         }
 
         private void OpenProject()
@@ -100,6 +132,7 @@ namespace ErrorReportLauncher
             _sequencePage.Visible = mode == ProjectMode.Sequential;
             _flowPage.Visible = mode == ProjectMode.CppFlow;
             _saveProjectItem.Enabled = _saveProjectAsItem.Enabled = true;
+            _saveAndExitItem.Enabled = !_flowPage.IsCompiling;
             UpdateProjectTitle();
         }
 
@@ -124,6 +157,7 @@ namespace ErrorReportLauncher
             {
                 _restoringProject = false;
             }
+            RecentProjects.Record(path);
         }
 
         private bool SaveProject(bool saveAs = false)
@@ -178,6 +212,10 @@ namespace ErrorReportLauncher
                 _openedProject = project;
                 _projectChanged = false;
                 UpdateProjectTitle();
+                if (createFolder)
+                {
+                    RecentProjects.Record(path!);
+                }
                 return true;
             }
             catch (Exception error)
@@ -185,6 +223,14 @@ namespace ErrorReportLauncher
                 MessageBox.Show(this, "无法保存项目。\n\n" + error.Message, "保存项目失败",
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return false;
+            }
+        }
+
+        private void SaveAndExit()
+        {
+            if (!_flowPage.IsCompiling && SaveProject())
+            {
+                Close();
             }
         }
 
