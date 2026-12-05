@@ -24,6 +24,8 @@ namespace ErrorReportLauncher
         public static readonly Color MutedInk = UseSystemColors ? SystemColors.WindowText : Color.FromArgb(77, 91, 110);
         public static readonly Color Accent = UseSystemColors ? SystemColors.Highlight : Color.FromArgb(0, 90, 178);
         public static readonly Color Line = UseSystemColors ? SystemColors.ControlDark : Color.FromArgb(211, 220, 231);
+        public static readonly Color Selection = UseSystemColors ? SystemColors.Highlight : Color.FromArgb(227, 240, 255);
+        public static readonly Color SelectionText = UseSystemColors ? SystemColors.HighlightText : Ink;
         private static readonly Color DisabledButtonBackground = Color.FromArgb(237, 241, 246);
 
         public static TableLayoutPanel NewPanel(int columns)
@@ -88,6 +90,16 @@ namespace ErrorReportLauncher
             StyleButton(button);
             button.Click += (_, _) => action();
             return button;
+        }
+
+        public static ToolStripMenuItem MenuItemForButton(Button button, Keys shortcut = Keys.None)
+        {
+            var item = new ToolStripMenuItem(button.Text, null, (_, _) => button.PerformClick(), shortcut)
+            {
+                Enabled = button.Enabled,
+            };
+            button.EnabledChanged += (_, _) => item.Enabled = button.Enabled;
+            return item;
         }
 
         public static void StyleButton(Button button, bool primary = false, int height = 30, int horizontalPadding = 9)

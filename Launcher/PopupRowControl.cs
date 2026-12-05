@@ -5,7 +5,7 @@ using static ErrorReportLauncher.UiTheme;
 
 namespace ErrorReportLauncher
 {
-    /// <summary>弹窗组中的一行：序号、摘要、次数输入框、无限循环、编辑/删除。</summary>
+    /// <summary>弹窗组中的一行，提供次数设置和编辑、复制、删除操作。</summary>
     internal sealed class PopupRowControl : UserControl
     {
         private readonly TextBox _countBox = new TextBox { TextAlign = HorizontalAlignment.Center };
@@ -15,6 +15,7 @@ namespace ErrorReportLauncher
         private readonly Label _indexLabel = new Label();
         private readonly TextBox _summaryLabel = new TextBox();
         private readonly Button _editButton = new Button();
+        private readonly Button _copyButton = new Button();
         private readonly Button _deleteButton = new Button();
 
         private readonly float _scale;
@@ -27,8 +28,10 @@ namespace ErrorReportLauncher
         public PopupDefinition Popup { get; }
 
         public event EventHandler? EditRequested;
+        public event EventHandler? CopyRequested;
         public event EventHandler? DeleteRequested;
         public event EventHandler? Changed;
+        public event EventHandler? SelectionRequested;
 
         public PopupRowControl(PopupDefinition popup, int index, float scale, int rowHeight)
         {
@@ -45,7 +48,7 @@ namespace ErrorReportLauncher
             var table = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
-                ColumnCount = 7,
+                ColumnCount = 8,
                 RowCount = 1,
                 Margin = new Padding(0),
                 Padding = new Padding(0),
@@ -56,6 +59,7 @@ namespace ErrorReportLauncher
             table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(86)));
             table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(95)));
+            table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(56)));
             table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(56)));
             table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(64)));
             table.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
@@ -120,16 +124,45 @@ namespace ErrorReportLauncher
             _editButton.Click += (_, _) => EditRequested?.Invoke(this, EventArgs.Empty);
             table.Controls.Add(_editButton, 5, 0);
 
+            _copyButton.Text = "复制";
+            _copyButton.AccessibleName = "复制弹窗";
+            StyleButton(_copyButton, height: S(28), horizontalPadding: S(4));
+            _copyButton.Anchor = AnchorStyles.None;
+            _copyButton.Margin = new Padding(0);
+            _copyButton.Click += (_, _) => CopyRequested?.Invoke(this, EventArgs.Empty);
+            table.Controls.Add(_copyButton, 6, 0);
+
             _deleteButton.Text = "删除";
             StyleButton(_deleteButton, height: S(28), horizontalPadding: S(4));
             _deleteButton.Anchor = AnchorStyles.None;
             _deleteButton.Margin = new Padding(0);
             _deleteButton.Click += (_, _) => DeleteRequested?.Invoke(this, EventArgs.Empty);
-            table.Controls.Add(_deleteButton, 6, 0);
+            table.Controls.Add(_deleteButton, 7, 0);
 
             Controls.Add(table);
+            Enter += (_, _) => SelectionRequested?.Invoke(this, EventArgs.Empty);
+            foreach (Control target in new Control[]
+                     { this, table, _indexLabel, _summaryLabel, _dragHandle, countField, _countBox, _infiniteHost, _infiniteCheck,
+                         _editButton, _copyButton, _deleteButton })
+            {
+                target.MouseDown += (_, e) =>
+                {
+                    if (e.Button == MouseButtons.Left)
+                    {
+                        SelectionRequested?.Invoke(this, EventArgs.Empty);
+                    }
+                };
+            }
             ApplyState();
             CenterInfiniteCheck();
+        }
+
+        public void SelectRow(bool selected)
+        {
+            BackColor = _summaryLabel.BackColor = selected ? Selection : SystemColors.Window;
+            ForeColor = _summaryLabel.ForeColor = selected ? SelectionText : Ink;
+            _dragHandle.ForeColor = selected ? SelectionText : MutedInk;
+            _dragHandle.Invalidate();
         }
 
         private void CenterInfiniteCheck()
@@ -241,7 +274,7 @@ namespace ErrorReportLauncher
             int thickness = Math.Max(2, S(2));
             int centerX = _dragHandle.Width / 2;
             int centerY = _dragHandle.Height / 2;
-            using var pen = new Pen(MutedInk, thickness)
+            using var pen = new Pen(_dragHandle.ForeColor, thickness)
             {
                 StartCap = System.Drawing.Drawing2D.LineCap.Flat,
                 EndCap = System.Drawing.Drawing2D.LineCap.Flat,

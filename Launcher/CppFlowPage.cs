@@ -38,6 +38,8 @@ namespace ErrorReportLauncher
         private string _detailsText = string.Empty;
         private string? _detailsHeading;
         private string? _detailsExplanation;
+        private CppFlowCompiler.ToolFailureException? _toolFailure;
+        private string? _diagnosticSource;
         private string _defaultTemplate = string.Empty;
         private string _draft = string.Empty;
         private string? _projectFlowPath;
@@ -54,10 +56,12 @@ namespace ErrorReportLauncher
 
         public event EventHandler? ProjectChanged;
         public event EventHandler? CompilingChanged;
+        public event EventHandler? PopupSelectionChanged;
         public bool IsCompiling => _compiling;
+        public int SelectedPopupIndex => _grid.SelectedRows.Count > 0 ? _grid.SelectedRows[0].Index : -1;
         public string? ProjectFlowBaseline { get; private set; }
 
-        public CppFlowPage(IReadOnlyList<PopupDefinition> popups, Action add, Action<int> edit, Action<int> delete)
+        public CppFlowPage(IReadOnlyList<PopupDefinition> popups, Action add, Action<int> edit, Action<int> copy, Action<int> delete)
         {
             _popups = popups;
             Dock = DockStyle.Fill;
@@ -79,8 +83,8 @@ namespace ErrorReportLauncher
             _grid.DefaultCellStyle = new DataGridViewCellStyle
             {
                 ForeColor = Ink,
-                SelectionBackColor = UseSystemColors ? SystemColors.Highlight : Color.FromArgb(227, 240, 255),
-                SelectionForeColor = UseSystemColors ? SystemColors.HighlightText : Ink,
+                SelectionBackColor = Selection,
+                SelectionForeColor = SelectionText,
                 Padding = new Padding(7, 0, 7, 0),
             };
             if (!UseSystemColors)
@@ -118,11 +122,16 @@ namespace ErrorReportLauncher
             left.Controls.Add(SectionHeader("弹窗列表", "点「编辑」可修改调用名"), 0, 0);
             left.Controls.Add(_grid, 0, 1);
             var editPopup = NewButton("编辑", () => ApplyToSelected(edit));
+            var copyPopup = NewButton("复制", () => ApplyToSelected(copy));
+            copyPopup.AccessibleName = "复制弹窗";
             var deletePopup = NewButton("删除", () => ApplyToSelected(delete));
-            editPopup.Enabled = deletePopup.Enabled = false;
+            editPopup.Enabled = copyPopup.Enabled = deletePopup.Enabled = false;
             _grid.SelectionChanged += (_, _) =>
-                editPopup.Enabled = deletePopup.Enabled = _grid.SelectedRows.Count > 0;
-            var editButtons = NewButtons(NewButton("＋ 添加弹窗", add), editPopup, deletePopup);
+            {
+                editPopup.Enabled = copyPopup.Enabled = deletePopup.Enabled = SelectedPopupIndex >= 0;
+                PopupSelectionChanged?.Invoke(this, EventArgs.Empty);
+            };
+            var editButtons = NewButtons(NewButton("＋ 添加弹窗", add), editPopup, copyPopup, deletePopup);
             left.Controls.Add(editButtons, 0, 2);
 
             var right = NewSection();
@@ -150,6 +159,7 @@ namespace ErrorReportLauncher
                 BackColor = _template.BackColor,
             };
             codeSurface.Controls.Add(_template);
+            codeSurface.Controls.Add(new CodeLineNumbers(_template));
             right.Controls.Add(codeSurface, 0, 1);
             _codeWarning.ForeColor = SystemInformation.HighContrast ? SystemColors.WindowText : Color.Firebrick;
             _codeWarning.Visible = false;
@@ -248,9 +258,9 @@ namespace ErrorReportLauncher
             }
         }
 
-        public void RefreshPopups()
+        public void RefreshPopups(int? preferredIndex = null)
         {
-            int selectedIndex = _grid.CurrentCell?.RowIndex ?? 0;
+            int selectedIndex = preferredIndex ?? _grid.CurrentCell?.RowIndex ?? 0;
             _grid.Rows.Clear();
             foreach (PopupDefinition popup in _popups)
             {
@@ -270,6 +280,31 @@ namespace ErrorReportLauncher
             {
                 UpdateActions();
             }
+        }
+
+        public void AddCodeMenuItems(ToolStripMenuItem menu)
+        {
+            var undo = new ToolStripMenuItem("撤销代码编辑", null, (_, _) => _template.Undo()) { Enabled = false };
+            var redo = new ToolStripMenuItem("重做代码编辑", null, (_, _) => _template.Redo()) { Enabled = false };
+            menu.DropDownOpening += (_, _) =>
+            {
+                bool editable = _template.Enabled && !_template.ReadOnly;
+                undo.Enabled = editable && _template.CanUndo;
+                redo.Enabled = editable && _template.CanRedo;
+            };
+            menu.DropDownItems.AddRange(new ToolStripItem[]
+            {
+                new ToolStripSeparator(), undo, redo, MenuItemForButton(_refresh),
+            });
+        }
+
+        public void AddBuildMenuItems(ToolStripItemCollection items, Keys generateShortcut)
+        {
+            items.AddRange(new ToolStripItem[]
+            {
+                MenuItemForButton(_probe), MenuItemForButton(_build, generateShortcut), new ToolStripSeparator(),
+                MenuItemForButton(_exportPackage, Keys.Control | Keys.Shift | Keys.E),
+            });
         }
 
         public void CaptureProject(LauncherProject project, bool createFolder)
@@ -411,9 +446,10 @@ namespace ErrorReportLauncher
 
         private void ApplyToSelected(Action<int> action)
         {
-            if (_grid.SelectedRows.Count > 0)
+            int index = SelectedPopupIndex;
+            if (index >= 0)
             {
-                action(_grid.SelectedRows[0].Index);
+                action(index);
             }
         }
 
@@ -579,6 +615,7 @@ namespace ErrorReportLauncher
 
         private async Task RunCompilerAsync(bool testOnly)
         {
+            string? compiledCode = null;
             try
             {
                 var compiler = new CppFlowCompiler(_compiler.Text);
@@ -605,6 +642,7 @@ namespace ErrorReportLauncher
                 string output = dialog.FileName;
                 bool replaceExisting = File.Exists(output);
                 string code = CodeForOutput();
+                compiledCode = code;
                 string? packageDirectory = _importedPackageDirectory;
                 var savedPackage = _savedPackage;
                 PopupDefinition[] popups = _popups.Select(popup => popup.Clone()).ToArray();
@@ -619,7 +657,8 @@ namespace ErrorReportLauncher
             }
             catch (Exception error)
             {
-                ReportCompilerError(error, testOnly);
+                ReportCompilerError(error, testOnly, compiledCode);
+                SetCompiling(false);
                 if (!IsDisposed && FindForm() is Form owner && owner.Visible)
                 {
                     ShowDetails();
@@ -631,7 +670,7 @@ namespace ErrorReportLauncher
             }
         }
 
-        private void ReportCompilerError(Exception error, bool testOnly)
+        private void ReportCompilerError(Exception error, bool testOnly, string? compiledCode)
         {
             string status = testOnly ? "编译环境测试失败" : "编译失败";
             var configuration = error as CppFlowCompiler.ConfigurationException;
@@ -639,12 +678,15 @@ namespace ErrorReportLauncher
             string guidance = configuration?.Guidance ?? (testOnly
                 ? "请核对所选 MinGW-w64 是否包含 Windows 头文件、库和链接器，再重试。"
                 : "请按下方诊断调整流程代码、编译设置或输出位置，再重试。");
-            string? diagnostics = configuration is null ? error.Message : configuration.Diagnostics;
+            var toolFailure = error as CppFlowCompiler.ToolFailureException;
+            string? diagnostics = configuration is not null ? configuration.Diagnostics : toolFailure?.Output ?? error.Message;
             if (testOnly)
             {
                 guidance = CompilerTestDescription + Environment.NewLine + Environment.NewLine + guidance;
             }
             SetStatus(status, diagnostics, error: true, heading: heading, explanation: guidance);
+            _toolFailure = toolFailure;
+            _diagnosticSource = toolFailure is null ? null : compiledCode;
         }
 
         private void SetCompiling(bool busy)
@@ -667,12 +709,24 @@ namespace ErrorReportLauncher
             _detailsText = details ?? string.Empty;
             _detailsHeading = heading;
             _detailsExplanation = explanation;
+            _toolFailure = null;
+            _diagnosticSource = null;
             _details.Visible = _detailsText.Length > 0 || !string.IsNullOrEmpty(explanation);
         }
 
         private void ShowDetails()
         {
             var owner = FindForm();
+            if (owner is not null && _toolFailure is CppFlowCompiler.ToolFailureException failure)
+            {
+                using var diagnostics = new CompilerDiagnosticsForm(owner, _status.Text, failure, _diagnosticSource, _detailsExplanation,
+                    line => GoToDiagnosticLine(line, select: false));
+                if (diagnostics.ShowDialog(owner) == DialogResult.OK && diagnostics.SelectedSourceLine is int line)
+                {
+                    GoToDiagnosticLine(line, select: true);
+                }
+                return;
+            }
             float scale = DpiHelper.GetScale(owner?.Handle ?? Handle);
             int Pixels(int value) => (int)Math.Round(value * scale);
             bool hasDiagnostics = _detailsText.Length > 0;
@@ -745,6 +799,28 @@ namespace ErrorReportLauncher
             dialog.CancelButton = close;
             dialog.ActiveControl = close;
             dialog.ShowDialog(this);
+        }
+
+        private bool GoToDiagnosticLine(int line, bool select)
+        {
+            if (_diagnosticSource is null || _draft != _diagnosticSource || line < 1)
+            {
+                return false;
+            }
+            int start = _template.GetFirstCharIndexFromLine(line - 1);
+            if (start < 0)
+            {
+                return false;
+            }
+            if (select)
+            {
+                string visibleCode = _template.Text;
+                int end = start < visibleCode.Length ? visibleCode.IndexOf('\n', start) : -1;
+                _template.Select(start, (end < 0 ? visibleCode.Length : end) - start);
+                _template.Focus();
+                _template.ScrollToCaret();
+            }
+            return true;
         }
 
     }
