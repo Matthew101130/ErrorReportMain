@@ -28,7 +28,7 @@ namespace ErrorReportLauncher
             {
                 return disk;
             }
-            throw new IOException("编辑框和磁盘上的 flow.cpp 都有修改。请先另存为备份，或刷新源码后继续编辑。");
+            throw new IOException(UiStrings.FlowSourceConflict);
         }
 
         public static string ReadCode(string path)
@@ -143,7 +143,7 @@ namespace ErrorReportLauncher
         {
             if (!package.TryGetValue(name, out string data))
             {
-                throw new FileNotFoundException("源码包缺少文件，请重新导入完整源码包中的流程文件：" + name);
+                throw new FileNotFoundException(UiStrings.MissingPackageFilePrefix + name);
             }
             byte[] bytes = Convert.FromBase64String(data);
             using var file = new FileStream(destination, FileMode.CreateNew);
@@ -161,25 +161,25 @@ namespace ErrorReportLauncher
         {
             if (popups.Count == 0)
             {
-                throw new InvalidOperationException("请先添加至少一个弹窗。");
+                throw new InvalidOperationException(UiStrings.PopupRequired);
             }
             var names = new HashSet<string>(StringComparer.Ordinal);
             foreach (PopupDefinition popup in popups)
             {
                 if (!IsValidCallName(popup.CallName))
                 {
-                    throw new InvalidOperationException($"调用名“{popup.CallName}”只能包含英文字母、数字和下划线，并以字母或下划线开头。");
+                    throw new InvalidOperationException(UiStrings.InvalidCallNameWithValue(popup.CallName));
                 }
                 if (!names.Add(popup.CallName))
                 {
-                    throw new InvalidOperationException($"调用名“{popup.CallName}”已被使用。");
+                    throw new InvalidOperationException(UiStrings.DuplicateCallName(popup.CallName));
                 }
             }
         }
 
         public static bool IsValidCallName(string name) => Regex.IsMatch(name, @"\A[A-Za-z_][A-Za-z_0-9]*\z");
 
-        public static string GenerateTemplate(IEnumerable<string> names)
+        public static string GenerateTemplate(IEnumerable<string> names, bool useChinese)
         {
             var code = new StringBuilder();
             code.AppendLine("#include \"PopupFlow.h\"");
@@ -194,15 +194,15 @@ namespace ErrorReportLauncher
             }
             code.AppendLine("}");
             code.AppendLine();
-            code.AppendLine("// show() 返回 PopupResult。用 == 或 != 比较下面的常量。");
-            code.AppendLine("// OK 确定 | CANCEL 取消 | YES 是 | NO 否 | RETRY 重试");
-            code.AppendLine("// ABORT 中止 | PopupButton::Ignore 忽略 | CONTINUE 继续");
-            code.AppendLine("// PopupButton::TryAgain 再试一次 | HELP 自定义的“帮助”按钮");
-            code.AppendLine("// CLOSED 表示通过 X 或 Alt+F4 关闭自定义窗口。允许关闭时，Esc 选择最后一个按钮。");
-            code.AppendLine("// 标准消息框的“帮助”只触发系统帮助事件，show() 会继续等待。");
-            code.AppendLine("// 自定义常用按钮也识别对应英文，忽略大小写。其他自定义按钮用 .button 比较文字。");
-            code.AppendLine("// .code 是原始编号，自定义按钮从 0 开始，标准消息框使用 Windows 按钮 ID。");
-            code.AppendLine("// popup1 配置为“是/否”后，可以写 while (show(\"popup1\") != NO) {}");
+            code.AppendLine(UiStrings.TemplateResult(useChinese));
+            code.AppendLine(UiStrings.TemplateCommonButtons(useChinese));
+            code.AppendLine(UiStrings.TemplateOtherButtons(useChinese));
+            code.AppendLine(UiStrings.TemplateHelpButtons(useChinese));
+            code.AppendLine(UiStrings.TemplateClosed(useChinese));
+            code.AppendLine(UiStrings.TemplateStandardHelp(useChinese));
+            code.AppendLine(UiStrings.TemplateCustomButtons(useChinese));
+            code.AppendLine(UiStrings.TemplateRawCode(useChinese));
+            code.AppendLine(UiStrings.TemplateExample(useChinese));
             return code.ToString();
         }
 
@@ -212,6 +212,7 @@ namespace ErrorReportLauncher
             code.AppendLine("#include \"PopupFlow.h\"");
             code.AppendLine("#include \"framework.h\"");
             code.AppendLine("#include \"ErrorReport.h\"");
+            code.AppendLine("#include \"ErrorReport/Detail/MessageBoxError.h\"");
             code.AppendLine("#include <stdexcept>");
             code.AppendLine("#include <string>");
             code.AppendLine();
@@ -224,18 +225,21 @@ namespace ErrorReportLauncher
                 code.AppendLine($"        const int result = {MakeCall(popup)};");
                 string failure = popup.Function == ReportFunction.Custom ? "result == -2" : "result == -2 || result == 0";
                 code.AppendLine($"        if ({failure}) {{");
-                code.AppendLine("            throw std::runtime_error(\"Cannot show popup: \" + std::string(name));");
+                code.AppendLine("            throw std::runtime_error(errorreport::detail::LocalizedText(\"无法显示弹窗：\", \"Cannot show popup: \") + std::string(name));");
                 code.AppendLine("        }");
                 if (popup.Function == ReportFunction.Custom)
                 {
                     string[] labels = PopupDefinition.ParseCustomButtons(popup.Buttons);
                     if (labels.Length == 0)
                     {
-                        labels = new[] { "确定" };
+                        code.AppendLine("        return {result, result == 0 ? errorreport::detail::LocalizedText(L\"确定\", L\"OK\") : L\"\"};");
                     }
-                    string values = string.Join(", ", labels.Select(WideLiteral));
-                    code.AppendLine($"        static constexpr std::wstring_view buttons[] = {{ {values} }};");
-                    code.AppendLine($"        return {{result, result >= 0 && result < {labels.Length} ? buttons[result] : L\"\"}};");
+                    else
+                    {
+                        string values = string.Join(", ", labels.Select(WideLiteral));
+                        code.AppendLine($"        static constexpr std::wstring_view buttons[] = {{ {values} }};");
+                        code.AppendLine($"        return {{result, result >= 0 && result < {labels.Length} ? buttons[result] : L\"\"}};");
+                    }
                 }
                 else
                 {
@@ -243,7 +247,7 @@ namespace ErrorReportLauncher
                 }
                 code.AppendLine("    }");
             }
-            code.AppendLine("    throw std::invalid_argument(\"Unknown popup: \" + std::string(name));");
+            code.AppendLine("    throw std::invalid_argument(errorreport::detail::LocalizedText(\"未知弹窗：\", \"Unknown popup: \") + std::string(name));");
             code.AppendLine("}");
             return code.ToString();
         }
@@ -265,7 +269,7 @@ namespace ErrorReportLauncher
                         ? $"CustomError({arguments}, {(popup.HideCloseButton != 0 ? 1 : 0)})"
                         : $"CustomMessageBox({arguments})";
                 default:
-                    throw new InvalidOperationException("未知的弹窗类型。");
+                    throw new InvalidOperationException(UiStrings.UnknownPopupType);
             }
         }
 

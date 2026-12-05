@@ -17,11 +17,10 @@ namespace ErrorReportLauncher
         private const int EditorLimit = 4000;
         private const string CompilerSettingsKey = @"Software\ErrorReportMain\Launcher";
         private const string CompilerSettingsValue = "CompilerPath";
-        private const string CompilerTestDescription = "测试会用所选编译器编译一个内置的小程序，检查生成 Windows EXE 所需的配套文件。";
         private readonly IReadOnlyList<PopupDefinition> _popups;
         private readonly DataGridView _grid = new DataGridView();
         private readonly CppCodeEditor _template = new CppCodeEditor();
-        private readonly Label _codeWarning = NewLabel($"超过 {EditorLimit} 字符，已截断显示。请导出后在外部编辑。");
+        private readonly Label _codeWarning = NewLabel(UiStrings.CodeLimitWarning(EditorLimit));
         private readonly TextBox _source = new TextBox { ReadOnly = true };
         private readonly Button _refresh = new Button();
         private readonly Button _restoreTemplate = new Button();
@@ -30,7 +29,7 @@ namespace ErrorReportLauncher
         private readonly TextBox _compiler = new TextBox();
         private readonly Label _compilerHint = NewLabel(string.Empty);
         private readonly Label _status = new Label();
-        private readonly LinkLabel _details = new LinkLabel { Text = "查看详情", AutoSize = true, Visible = false };
+        private readonly LinkLabel _details = new LinkLabel { Text = UiStrings.ViewDetails, AutoSize = true, Visible = false };
         private readonly Button _probe = new Button();
         private readonly Button _build = new Button();
         private readonly TableLayoutPanel _content;
@@ -41,6 +40,7 @@ namespace ErrorReportLauncher
         private CppFlowCompiler.ToolFailureException? _toolFailure;
         private string? _diagnosticSource;
         private string _defaultTemplate = string.Empty;
+        private string _otherLanguageTemplate = string.Empty;
         private string _draft = string.Empty;
         private string? _projectFlowPath;
         private string? _externalSourcePath;
@@ -50,8 +50,7 @@ namespace ErrorReportLauncher
         private bool _loadingCode;
         private bool _compiling;
 
-        private bool IsDefaultTemplate => _externalSourcePath is null && _savedPackage is null &&
-            _importedPackageDirectory is null && _draft == _defaultTemplate;
+        private bool IsDefaultTemplate => !HasImportedSource && (_draft == _defaultTemplate || _draft == _otherLanguageTemplate);
         private bool HasImportedSource => _externalSourcePath is not null || _importedPackageDirectory is not null || _savedPackage is not null;
 
         public event EventHandler? ProjectChanged;
@@ -98,11 +97,11 @@ namespace ErrorReportLauncher
             _grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
             _grid.Columns.Add(new DataGridViewTextBoxColumn
             {
-                HeaderText = "调用名", Width = 110, SortMode = DataGridViewColumnSortMode.NotSortable,
+                HeaderText = UiStrings.CallName, Width = 110, SortMode = DataGridViewColumnSortMode.NotSortable,
             });
             _grid.Columns.Add(new DataGridViewTextBoxColumn
             {
-                HeaderText = "弹窗", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill,
+                HeaderText = UiStrings.Popup, AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill,
                 SortMode = DataGridViewColumnSortMode.NotSortable,
             });
             _grid.CellDoubleClick += (_, e) =>
@@ -119,19 +118,19 @@ namespace ErrorReportLauncher
             left.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             left.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             left.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            left.Controls.Add(SectionHeader("弹窗列表", "点「编辑」可修改调用名"), 0, 0);
+            left.Controls.Add(SectionHeader(UiStrings.Popups, UiStrings.EditCallNameHint), 0, 0);
             left.Controls.Add(_grid, 0, 1);
-            var editPopup = NewButton("编辑", () => ApplyToSelected(edit));
-            var copyPopup = NewButton("复制", () => ApplyToSelected(copy));
-            copyPopup.AccessibleName = "复制弹窗";
-            var deletePopup = NewButton("删除", () => ApplyToSelected(delete));
+            var editPopup = NewButton(UiStrings.Edit, () => ApplyToSelected(edit));
+            var copyPopup = NewButton(UiStrings.Duplicate, () => ApplyToSelected(copy));
+            copyPopup.AccessibleName = UiStrings.DuplicatePopup;
+            var deletePopup = NewButton(UiStrings.Delete, () => ApplyToSelected(delete));
             editPopup.Enabled = copyPopup.Enabled = deletePopup.Enabled = false;
             _grid.SelectionChanged += (_, _) =>
             {
                 editPopup.Enabled = copyPopup.Enabled = deletePopup.Enabled = SelectedPopupIndex >= 0;
                 PopupSelectionChanged?.Invoke(this, EventArgs.Empty);
             };
-            var editButtons = NewButtons(NewButton("＋ 添加弹窗", add), editPopup, copyPopup, deletePopup);
+            var editButtons = NewButtons(NewButton(UiStrings.AddPopupButton, add), editPopup, copyPopup, deletePopup);
             left.Controls.Add(editButtons, 0, 2);
 
             var right = NewSection();
@@ -152,7 +151,7 @@ namespace ErrorReportLauncher
             _template.DetectUrls = false;
             _template.ScrollBars = RichTextBoxScrollBars.Both;
             _template.TextChanged += (_, _) => EditCode();
-            right.Controls.Add(SectionHeader("C++ 流程代码", $"flow.cpp · 编辑上限 {EditorLimit} 字符"), 0, 0);
+            right.Controls.Add(SectionHeader(UiStrings.CppFlowCode, UiStrings.CodeLimitTitle(EditorLimit)), 0, 0);
             var codeSurface = new Panel
             {
                 Dock = DockStyle.Fill, Padding = new Padding(8),
@@ -164,31 +163,31 @@ namespace ErrorReportLauncher
             _codeWarning.ForeColor = SystemInformation.HighContrast ? SystemColors.WindowText : Color.Firebrick;
             _codeWarning.Visible = false;
             right.Controls.Add(_codeWarning, 0, 2);
-            _clearCode.Text = "清空代码";
+            _clearCode.Text = UiStrings.ClearCode;
             StyleButton(_clearCode);
             _clearCode.Click += (_, _) =>
             {
                 string warning = HasImportedSource
-                    ? "将清空代码并解除导入，原文件会保留。是否继续？"
-                    : "将清空编辑框中的代码。是否继续？";
+                    ? UiStrings.ConfirmClearImportedCode
+                    : UiStrings.ConfirmClearCode;
                 if (ConfirmDiscard(_clearCode.Text, warning))
                 {
                     ClearCode();
                 }
             };
-            _restoreTemplate.Text = "恢复模板";
+            _restoreTemplate.Text = UiStrings.ResetTemplate;
             StyleButton(_restoreTemplate);
             _restoreTemplate.Click += (_, _) =>
             {
                 string warning = HasImportedSource
-                    ? "将解除导入并替换编辑框中的代码，用当前弹窗列表重新生成模板。原文件会保留。是否继续？"
-                    : "将丢弃编辑框中的改动，用当前弹窗列表重新生成模板。是否继续？";
+                    ? UiStrings.ConfirmResetImportedTemplate
+                    : UiStrings.ConfirmResetTemplate;
                 if (ConfirmDiscard(_restoreTemplate.Text, warning))
                 {
                     RestoreTemplate();
                 }
             };
-            _exportPackage = NewButton("导出 C++ 源码包…", ExportPackage);
+            _exportPackage = NewButton(UiStrings.ExportCppPackage, ExportPackage);
             right.Controls.Add(NewButtons(_exportPackage, _restoreTemplate, _clearCode), 0, 3);
 
             var content = _content = NewPanel(2);
@@ -204,17 +203,17 @@ namespace ErrorReportLauncher
             paths.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             paths.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             paths.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            var buildHeader = SectionHeader("编译设置", "MinGW-w64");
+            var buildHeader = SectionHeader(UiStrings.BuildSettings, "MinGW-w64");
             paths.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             paths.Controls.Add(buildHeader, 0, 0);
             paths.SetColumnSpan(buildHeader, 3);
-            _refresh.Text = "刷新源码";
+            _refresh.Text = UiStrings.ReloadSource;
             StyleButton(_refresh);
             _refresh.Click += (_, _) => RefreshSource();
-            AddPathRow(paths, 1, "流程源码", _source,
-                NewButtons(NewButton("导入 C++ 文件…", SelectSource), _refresh));
-            AddPathRow(paths, 2, "编译器目录", _compiler,
-                NewButtons(NewButton("选目录…", SelectCompilerFolder), NewButton("选 g++.exe…", SelectCompilerFile)));
+            AddPathRow(paths, 1, UiStrings.FlowSource, _source,
+                NewButtons(NewButton(UiStrings.ImportCppFile, SelectSource), _refresh));
+            AddPathRow(paths, 2, UiStrings.CompilerPath, _compiler,
+                NewButtons(NewButton(UiStrings.ChooseFolder, SelectCompilerFolder), NewButton(UiStrings.ChooseGExe, SelectCompilerFile)));
 
             _compilerHint.ForeColor = MutedInk;
             _compilerHint.Margin = new Padding(3, 5, 3, 0);
@@ -222,10 +221,10 @@ namespace ErrorReportLauncher
             paths.Controls.Add(_compilerHint, 0, 3);
             paths.SetColumnSpan(_compilerHint, 3);
 
-            _probe.Text = "测试编译环境";
+            _probe.Text = UiStrings.TestToolchain;
             StyleButton(_probe);
             _probe.Click += async (_, _) => await RunCompilerAsync(testOnly: true);
-            _build.Text = "编译生成 EXE…";
+            _build.Text = UiStrings.BuildEXE;
             StyleButton(_build, primary: true);
             _build.Click += async (_, _) => await RunCompilerAsync(testOnly: false);
             _compiler.TextChanged += (_, _) => UpdateActions();
@@ -238,7 +237,7 @@ namespace ErrorReportLauncher
             _details.LinkColor = Accent;
             _details.Click += (_, _) => ShowDetails();
             root.Controls.Add(NewFooter(_status, _details, NewButtons(_probe, _build)), 0, 2);
-            SetStatus("可直接编辑简短流程，或导入 C++ 文件。");
+            SetStatus(UiStrings.FlowEditorHint);
             Controls.Add(root);
             _initialCompilerPath = ReadCompilerPreference();
             _compiler.Text = _initialCompilerPath;
@@ -249,7 +248,7 @@ namespace ErrorReportLauncher
         public void ApplyDpi(float scale)
         {
             _grid.Columns[0].Width = (int)Math.Round(104 * scale);
-            int lineHeight = TextRenderer.MeasureText("调用名", _grid.Font).Height;
+            int lineHeight = TextRenderer.MeasureText(UiStrings.CallName, _grid.Font).Height;
             _grid.ColumnHeadersHeight = Math.Max(lineHeight + 8, (int)Math.Round(30 * scale));
             _grid.RowTemplate.Height = Math.Max(lineHeight + 8, (int)Math.Round(34 * scale));
             foreach (DataGridViewRow row in _grid.Rows)
@@ -271,7 +270,9 @@ namespace ErrorReportLauncher
                 _grid.CurrentCell = _grid.Rows[Math.Min(selectedIndex, _grid.Rows.Count - 1)].Cells[0];
             }
             bool followingTemplate = IsDefaultTemplate;
-            _defaultTemplate = CppFlowProject.NormalizeCode(CppFlowProject.GenerateTemplate(_popups.Select(popup => popup.CallName)));
+            var names = _popups.Select(popup => popup.CallName);
+            _defaultTemplate = CppFlowProject.NormalizeCode(CppFlowProject.GenerateTemplate(names, UiLanguage.IsChinese));
+            _otherLanguageTemplate = CppFlowProject.NormalizeCode(CppFlowProject.GenerateTemplate(names, !UiLanguage.IsChinese));
             if (followingTemplate)
             {
                 DisplayCode(_defaultTemplate);
@@ -284,8 +285,8 @@ namespace ErrorReportLauncher
 
         public void AddCodeMenuItems(ToolStripMenuItem menu)
         {
-            var undo = new ToolStripMenuItem("撤销代码编辑", null, (_, _) => _template.Undo()) { Enabled = false };
-            var redo = new ToolStripMenuItem("重做代码编辑", null, (_, _) => _template.Redo()) { Enabled = false };
+            var undo = new ToolStripMenuItem(UiStrings.UndoCodeEdit, null, (_, _) => _template.Undo()) { Enabled = false };
+            var redo = new ToolStripMenuItem(UiStrings.RedoCodeEdit, null, (_, _) => _template.Redo()) { Enabled = false };
             menu.DropDownOpening += (_, _) =>
             {
                 bool editable = _template.Enabled && !_template.ReadOnly;
@@ -322,7 +323,7 @@ namespace ErrorReportLauncher
         {
             SetProjectSource(project);
             DisplayCode(project.FlowCode ?? _defaultTemplate);
-            SetStatus("已打开项目。");
+            SetStatus(UiStrings.ProjectOpened);
         }
 
         public void UseSavedProject(LauncherProject project)
@@ -411,7 +412,7 @@ namespace ErrorReportLauncher
             bool hasCompiler = !string.IsNullOrWhiteSpace(_compiler.Text);
             bool hasCode = !string.IsNullOrWhiteSpace(_draft);
             _refresh.Enabled = _source.TextLength > 0;
-            _restoreTemplate.Enabled = !IsDefaultTemplate;
+            _restoreTemplate.Enabled = !IsDefaultTemplate || _draft != _defaultTemplate;
             _clearCode.Enabled = _draft.Length > 0 || imported;
             _exportPackage.Enabled = hasDefinitions;
             _probe.Enabled = !_compiling && hasCompiler;
@@ -419,19 +420,19 @@ namespace ErrorReportLauncher
 
             if (!hasCompiler)
             {
-                _compilerHint.Text = "请先选择 MinGW-w64 目录或 g++.exe，再测试编译环境或生成 EXE。";
+                _compilerHint.Text = UiStrings.SelectCompilerHint;
             }
             else if (!hasDefinitions)
             {
-                _compilerHint.Text = "添加弹窗或导入完整源码包中的流程文件后，可导出源码包或生成 EXE。";
+                _compilerHint.Text = UiStrings.PopupOrPackageRequired;
             }
             else if (!hasCode)
             {
-                _compilerHint.Text = "填写或导入流程代码后，即可编译生成 EXE。";
+                _compilerHint.Text = UiStrings.FlowCodeRequired;
             }
             else
             {
-                _compilerHint.Text = "测试编译环境：试编译一个内置小程序，检查编译器、头文件、库和链接器。";
+                _compilerHint.Text = UiStrings.ToolchainRequirementsHint;
             }
         }
 
@@ -439,7 +440,7 @@ namespace ErrorReportLauncher
         {
             DetachSource();
             DisplayCode(string.Empty);
-            SetStatus("已清空，可以从头编写流程。");
+            SetStatus(UiStrings.CodeCleared);
             ProjectChanged?.Invoke(this, EventArgs.Empty);
             _template.Focus();
         }
@@ -455,7 +456,7 @@ namespace ErrorReportLauncher
 
         private void ExportPackage()
         {
-            using var dialog = new FolderBrowserDialog { Description = "选择源码包的上级文件夹" };
+            using var dialog = new FolderBrowserDialog { Description = UiStrings.ExportParentFolder };
             if (dialog.ShowDialog(this) != DialogResult.OK)
             {
                 return;
@@ -463,17 +464,17 @@ namespace ErrorReportLauncher
             try
             {
                 string exported = CppFlowProject.Create(dialog.SelectedPath, _popups, CodeForOutput(), GetPackageFiles());
-                SetStatus("已导出完整源码。", exported);
+                SetStatus(UiStrings.PackageExported, exported);
             }
             catch (Exception error)
             {
-                SetStatus("导出失败", error.Message, error: true);
+                SetStatus(UiStrings.ExportFailed, error.Message, error: true);
             }
         }
 
         private void SelectSource()
         {
-            using var dialog = new OpenFileDialog { Filter = "C++ 流程源码 (*.cpp)|*.cpp", FileName = "flow.cpp" };
+            using var dialog = new OpenFileDialog { Filter = UiStrings.CppFileFilter, FileName = "flow.cpp" };
             if (dialog.ShowDialog(this) == DialogResult.OK)
             {
                 ReadSource(dialog.FileName, refreshed: false);
@@ -482,7 +483,7 @@ namespace ErrorReportLauncher
 
         private void RefreshSource()
         {
-            if (_source.TextLength == 0 || !ConfirmDiscard(_refresh.Text, "刷新会丢弃编辑框中的改动，并重新读取磁盘上的源码。是否继续？"))
+            if (_source.TextLength == 0 || !ConfirmDiscard(_refresh.Text, UiStrings.ConfirmReloadSource))
             {
                 return;
             }
@@ -503,11 +504,11 @@ namespace ErrorReportLauncher
                 string code = CppFlowProject.ReadCode(path);
                 ProjectFlowBaseline = code;
                 DisplayCode(code);
-                SetStatus("已重新读取项目中的 flow.cpp。", path);
+                SetStatus(UiStrings.ProjectFlowReloaded, path);
             }
             catch (Exception error)
             {
-                SetStatus("无法读取项目源码", error.Message, error: true);
+                SetStatus(UiStrings.ReadProjectSourceFailed, error.Message, error: true);
             }
         }
 
@@ -515,7 +516,7 @@ namespace ErrorReportLauncher
         {
             DetachSource();
             DisplayCode(_defaultTemplate);
-            SetStatus("已恢复生成的模板。");
+            SetStatus(UiStrings.TemplateRestored);
             ProjectChanged?.Invoke(this, EventArgs.Empty);
         }
 
@@ -547,20 +548,20 @@ namespace ErrorReportLauncher
                 _importedPackageDirectory = package;
                 _savedPackage = null;
                 DisplayCode(code);
-                SetStatus(refreshed ? "已重新读取原文件。" : "已导入。框内编辑仅用于本次编译或导出。", path);
+                SetStatus(refreshed ? UiStrings.ImportedSourceReloaded : UiStrings.SourceImported, path);
                 ProjectChanged?.Invoke(this, EventArgs.Empty);
             }
             catch (DecoderFallbackException)
             {
-                SetStatus("无法读取源码", "请将 C++ 文件另存为 UTF-8 后重试。", error: true);
+                SetStatus(UiStrings.ReadSourceFailed, UiStrings.Utf8SourceRequired, error: true);
             }
             catch (IOException error) when (refreshed && (error is FileNotFoundException || error is DirectoryNotFoundException))
             {
-                SetStatus("找不到原始源码", "可重新导入文件，或继续使用项目中的代码。", error: true);
+                SetStatus(UiStrings.OriginalSourceNotFound, UiStrings.OriginalSourceMissingHelp, error: true);
             }
             catch (Exception error)
             {
-                SetStatus("无法读取源码", error.Message, error: true);
+                SetStatus(UiStrings.ReadSourceFailed, error.Message, error: true);
             }
         }
 
@@ -597,7 +598,7 @@ namespace ErrorReportLauncher
 
         private void SelectCompilerFolder()
         {
-            using var dialog = new FolderBrowserDialog { Description = "选择 MinGW-w64 的根目录或 bin 目录" };
+            using var dialog = new FolderBrowserDialog { Description = UiStrings.SelectToolchainFolder };
             if (dialog.ShowDialog(this) == DialogResult.OK)
             {
                 _compiler.Text = dialog.SelectedPath;
@@ -606,7 +607,7 @@ namespace ErrorReportLauncher
 
         private void SelectCompilerFile()
         {
-            using var dialog = new OpenFileDialog { Filter = "MinGW-w64 C++ 编译器 (g++.exe)|g++.exe", FileName = "g++.exe" };
+            using var dialog = new OpenFileDialog { Filter = UiStrings.CompilerFileFilter, FileName = "g++.exe" };
             if (dialog.ShowDialog(this) == DialogResult.OK)
             {
                 _compiler.Text = dialog.FileName;
@@ -621,18 +622,18 @@ namespace ErrorReportLauncher
                 var compiler = new CppFlowCompiler(_compiler.Text);
                 if (testOnly)
                 {
-                    SetStatus("正在编译测试程序…");
+                    SetStatus(UiStrings.BuildingTheTestProgram);
                     SetCompiling(true);
                     string target = await Task.Run(compiler.Probe);
                     string architecture = target.StartsWith("x86_64-", StringComparison.Ordinal) ? "x64" : "x86";
-                    SetStatus($"测试通过 · 可生成 Windows {architecture} EXE", target,
-                        explanation: "内置测试程序已成功编译。可以点击「编译生成 EXE」来编译你的流程。");
+                    SetStatus(UiStrings.ToolchainTestPassed(architecture), target,
+                        explanation: UiStrings.ToolchainTestSuccessHelp);
                     return;
                 }
 
                 using var dialog = new SaveFileDialog
                 {
-                    Title = "保存原生播放器", Filter = "可执行文件 (*.exe)|*.exe",
+                    Title = UiStrings.SaveNativePlayer, Filter = UiStrings.ExecutableFileFilter,
                     FileName = "ErrorReportFlow.exe", DefaultExt = "exe", AddExtension = true, OverwritePrompt = true,
                 };
                 if (dialog.ShowDialog(this) != DialogResult.OK)
@@ -646,14 +647,14 @@ namespace ErrorReportLauncher
                 string? packageDirectory = _importedPackageDirectory;
                 var savedPackage = _savedPackage;
                 PopupDefinition[] popups = _popups.Select(popup => popup.Clone()).ToArray();
-                SetStatus("正在编译…");
+                SetStatus(UiStrings.Building);
                 SetCompiling(true);
                 string details = await Task.Run(() =>
                 {
                     var package = packageDirectory is null ? savedPackage : CppFlowProject.ReadPackage(packageDirectory);
                     return compiler.Build(popups, code, package, output, replaceExisting);
                 });
-                SetStatus("已生成 " + Path.GetFileName(output), output + Environment.NewLine + details);
+                SetStatus(UiStrings.BuiltFilePrefix + Path.GetFileName(output), output + Environment.NewLine + details);
             }
             catch (Exception error)
             {
@@ -672,17 +673,17 @@ namespace ErrorReportLauncher
 
         private void ReportCompilerError(Exception error, bool testOnly, string? compiledCode)
         {
-            string status = testOnly ? "编译环境测试失败" : "编译失败";
+            string status = testOnly ? UiStrings.ToolchainTestFailed : UiStrings.BuildFailed;
             var configuration = error as CppFlowCompiler.ConfigurationException;
-            string heading = configuration?.Message ?? (testOnly ? "测试程序未能生成" : "播放器未能生成");
+            string heading = configuration?.Message ?? (testOnly ? UiStrings.TestBuildFailedTitle : UiStrings.PlayerBuildFailedTitle);
             string guidance = configuration?.Guidance ?? (testOnly
-                ? "请核对所选 MinGW-w64 是否包含 Windows 头文件、库和链接器，再重试。"
-                : "请按下方诊断调整流程代码、编译设置或输出位置，再重试。");
+                ? UiStrings.ToolchainFailureHelp
+                : UiStrings.BuildFailureHelp);
             var toolFailure = error as CppFlowCompiler.ToolFailureException;
             string? diagnostics = configuration is not null ? configuration.Diagnostics : toolFailure?.Output ?? error.Message;
             if (testOnly)
             {
-                guidance = CompilerTestDescription + Environment.NewLine + Environment.NewLine + guidance;
+                guidance = UiStrings.ToolchainTestDescription + Environment.NewLine + Environment.NewLine + guidance;
             }
             SetStatus(status, diagnostics, error: true, heading: heading, explanation: guidance);
             _toolFailure = toolFailure;
@@ -775,7 +776,7 @@ namespace ErrorReportLauncher
                 diagnostics.Margin = new Padding(0);
                 diagnostics.RowStyles.Add(new RowStyle(SizeType.AutoSize));
                 diagnostics.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-                var label = NewLabel("诊断信息（可复制）");
+                var label = NewLabel(UiStrings.CopyableDiagnostics);
                 label.ForeColor = MutedInk;
                 label.Margin = new Padding(0, 0, 0, Pixels(6));
                 diagnostics.Controls.Add(label, 0, 0);
@@ -788,7 +789,7 @@ namespace ErrorReportLauncher
                 }, 0, 1);
                 layout.Controls.Add(diagnostics, 0, 2);
             }
-            var close = new Button { Text = "关闭", DialogResult = DialogResult.Cancel };
+            var close = new Button { Text = UiStrings.Close, DialogResult = DialogResult.Cancel };
             StyleButton(close, primary: true, height: Pixels(30), horizontalPadding: Pixels(12));
             var footer = NewButtons(close);
             footer.FlowDirection = FlowDirection.RightToLeft;

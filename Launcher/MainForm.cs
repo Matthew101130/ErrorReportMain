@@ -72,7 +72,7 @@ namespace ErrorReportLauncher
 
         private void CreateControls()
         {
-            _addButton.Text = "＋ 添加弹窗";
+            _addButton.Text = UiStrings.AddPopupButton;
             StyleButton(_addButton);
             _addButton.Click += (_, _) => AddPopup();
 
@@ -87,12 +87,12 @@ namespace ErrorReportLauncher
 
             _logFolder.Text = GetDefaultLogFolder();
             _logFolder.TextChanged += (_, _) => MarkProjectChanged();
-            _browseButton.Text = "浏览…";
-            _browseButton.AccessibleName = "选择日志文件夹";
+            _browseButton.Text = UiStrings.Browse;
+            _browseButton.AccessibleName = UiStrings.ChooseLogFolder;
             StyleButton(_browseButton);
             _browseButton.Click += (_, _) => BrowseLogFolder();
 
-            _useRuntimeFolder.Text = "日志生成在运行文件夹";
+            _useRuntimeFolder.Text = UiStrings.SaveLogsBesideTheEXE;
             _useRuntimeFolder.AutoSize = true;
             _useRuntimeFolder.Checked = true;
             _useRuntimeFolder.Anchor = AnchorStyles.Left;
@@ -100,8 +100,8 @@ namespace ErrorReportLauncher
             var runtimeTip = new ToolTip();
             runtimeTip.SetToolTip(
                 _useRuntimeFolder,
-                "勾选后，生成的程序会把日志写在它自己所在的文件夹。\n"
-                + "取消勾选则日志固定写到指定的日志文件夹。");
+                UiStrings.RuntimeLogExplanation
+                + UiStrings.FixedLogExplanation);
             _useRuntimeFolder.CheckedChanged += (_, _) =>
             {
                 UpdateLogFolderEnabledState();
@@ -109,7 +109,7 @@ namespace ErrorReportLauncher
             };
             UpdateLogFolderEnabledState();
 
-            _generateButton.Text = "生成 EXE…";
+            _generateButton.Text = UiStrings.GenerateEXE;
             StyleButton(_generateButton, primary: true);
             _generateButton.Click += (_, _) => GenerateExecutable();
         }
@@ -124,7 +124,7 @@ namespace ErrorReportLauncher
             list.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             list.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             list.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            list.Controls.Add(SectionHeader("弹窗列表", "点击选中一行 · 拖动手柄排序"), 0, 0);
+            list.Controls.Add(SectionHeader(UiStrings.Popups, UiStrings.SelectAndSortPopups), 0, 0);
 
             BuildHeader();
             list.Controls.Add(_header, 0, 1);
@@ -141,10 +141,10 @@ namespace ErrorReportLauncher
             logPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             logPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             logPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            var logHeader = SectionHeader("日志设置", string.Empty);
+            var logHeader = SectionHeader(UiStrings.LogSettings, string.Empty);
             logPanel.Controls.Add(logHeader, 0, 0);
             logPanel.SetColumnSpan(logHeader, 4);
-            _logFolderLabel.Text = "日志文件夹";
+            _logFolderLabel.Text = UiStrings.LogFolder;
             _logFolderLabel.AutoSize = true;
             _logFolderLabel.Anchor = AnchorStyles.Left;
             logPanel.Controls.Add(_logFolderLabel, 0, 1);
@@ -170,17 +170,17 @@ namespace ErrorReportLauncher
             choices.Padding = new Padding(20);
             choices.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             choices.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            var header = SectionHeader("选择项目类型", string.Empty);
+            var header = SectionHeader(UiStrings.ChooseAProjectType, string.Empty);
             choices.Controls.Add(header, 0, 0);
             choices.SetColumnSpan(header, 2);
 
-            var sequence = NewButton("顺序播放", () => ChooseProjectMode(ProjectMode.Sequential));
-            var cpp = NewButton("C++ 流程", () => ChooseProjectMode(ProjectMode.CppFlow));
+            var sequence = NewButton(UiStrings.SequentialMode, () => ChooseProjectMode(ProjectMode.Sequential));
+            var cpp = NewButton(UiStrings.CppFlowMode, () => ChooseProjectMode(ProjectMode.CppFlow));
             sequence.Dock = cpp.Dock = DockStyle.Fill;
             choices.Controls.Add(sequence, 0, 1);
             choices.Controls.Add(cpp, 0, 2);
-            choices.Controls.Add(NewLabel("按列表顺序弹窗，可设置重复次数。"), 1, 1);
-            choices.Controls.Add(NewLabel("用 C++ 根据按钮结果决定下一步。"), 1, 2);
+            choices.Controls.Add(NewLabel(UiStrings.SequentialModeDescription), 1, 1);
+            choices.Controls.Add(NewLabel(UiStrings.CppFlowModeDescription), 1, 2);
             page.Controls.Add(choices, 0, 0);
             return page;
         }
@@ -199,18 +199,18 @@ namespace ErrorReportLauncher
             _header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(50)));
             _header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             _header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(86)));
-            _header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(95)));
+            _header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, PopupRowControl.LoopColumnWidth(Font, _scale)));
             _header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(56)));
-            _header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(56)));
+            _header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, PopupRowControl.CopyColumnWidth(Font, _scale)));
             _header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(64)));
             _header.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
             AddHeaderLabel(string.Empty, 0, 1);
-            AddHeaderLabel("序号", 1, 1);
-            AddHeaderLabel("弹窗", 2, 1);
-            AddHeaderLabel("弹出次数", 3, 1);
-            AddHeaderLabel("无限循环", 4, 1);
-            AddHeaderLabel("操作", 5, 3);
+            AddHeaderLabel(UiStrings.RowNumber, 1, 1);
+            AddHeaderLabel(UiStrings.Popup, 2, 1);
+            AddHeaderLabel(UiStrings.Repeats, 3, 1);
+            AddHeaderLabel(UiStrings.LoopForever, 4, 1);
+            AddHeaderLabel(UiStrings.Actions, 5, 3);
         }
 
         private void AddHeaderLabel(string text, int column, int span)
@@ -253,7 +253,7 @@ namespace ErrorReportLauncher
             for (int i = 0; i < _popups.Count; i++)
             {
                 int index = i;
-                var row = new PopupRowControl(_popups[i], index, _scale, _rowHeight);
+                var row = new PopupRowControl(_popups[i], index, _scale, _rowHeight, Font);
                 row.AllowDrop = true;
                 row.DragOver += RowsPanelDragOver;
                 row.DragDrop += RowsPanelDragDrop;
@@ -352,7 +352,7 @@ namespace ErrorReportLauncher
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, ex.ToString(), "无法打开弹窗编辑器",
+                MessageBox.Show(this, ex.ToString(), UiStrings.OpenPopupEditorFailed,
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
@@ -404,11 +404,11 @@ namespace ErrorReportLauncher
         {
             if (!CppFlowProject.IsValidCallName(name))
             {
-                return "调用名只能包含英文字母、数字和下划线，且必须以字母或下划线开头，例如 confirm。";
+                return UiStrings.InvalidCallNameHelp;
             }
             if (_popups.Any(popup => popup != current && popup.CallName == name))
             {
-                return $"调用名“{name}”已被其他弹窗使用，请换一个名字。";
+                return UiStrings.DuplicateCallNameInstruction(name);
             }
             return null;
         }
@@ -417,7 +417,7 @@ namespace ErrorReportLauncher
         {
             DialogResult result = MessageBox.Show(
                 this,
-                $"删除第 {index + 1} 个弹窗？",
+                UiStrings.ConfirmDeletePopup(index + 1),
                 "ErrorReportMain",
                 MessageBoxButtons.YesNo,
                 MessageBoxIcon.Question);
@@ -441,7 +441,7 @@ namespace ErrorReportLauncher
             _generateButton.Enabled = _popups.Count > 0 && !invalidLoopOrder;
             if (invalidLoopOrder)
             {
-                _statusLabel.Text = "错误：无限循环弹窗必须是最后一个。";
+                _statusLabel.Text = UiStrings.InfinitePopupMustBeLast;
                 _statusLabel.ForeColor = UseSystemColors ? SystemColors.WindowText : Color.Firebrick;
                 return;
             }
@@ -449,13 +449,13 @@ namespace ErrorReportLauncher
             _statusLabel.ForeColor = MutedInk;
             if (_popups.Count == 0)
             {
-                _statusLabel.Text = "请先添加至少一个弹窗。";
+                _statusLabel.Text = UiStrings.PopupRequired;
             }
             else
             {
                 _statusLabel.Text = writeLog
-                    ? $"{_popups.Count} 个弹窗"
-                    : $"{_popups.Count} 个弹窗（无限循环，日志已禁用）";
+                    ? UiStrings.PopupCount(_popups.Count)
+                    : UiStrings.PopupCountWithoutLogs(_popups.Count);
             }
         }
 
@@ -513,7 +513,7 @@ namespace ErrorReportLauncher
         {
             using var dialog = new FolderBrowserDialog
             {
-                Description = "选择日志输出文件夹",
+                Description = UiStrings.SelectPlayerLogFolder,
                 SelectedPath = Directory.Exists(_logFolder.Text) ? _logFolder.Text : string.Empty,
                 ShowNewFolderButton = true,
             };
@@ -530,7 +530,7 @@ namespace ErrorReportLauncher
             {
                 if (logFolder.Length == 0)
                 {
-                    MessageBox.Show(this, "请填写日志文件夹。", "ErrorReportMain",
+                    MessageBox.Show(this, UiStrings.LogFolderRequired, "ErrorReportMain",
                         MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return null;
                 }
@@ -541,7 +541,7 @@ namespace ErrorReportLauncher
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show(this, "日志文件夹路径无效：\n" + ex.Message, "ErrorReportMain",
+                    MessageBox.Show(this, UiStrings.InvalidLogFolderPrefix + ex.Message, "ErrorReportMain",
                         MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return null;
                 }
@@ -550,7 +550,7 @@ namespace ErrorReportLauncher
                 {
                     DialogResult create = MessageBox.Show(
                         this,
-                        $"日志文件夹不存在：\n{logFolder}\n\n是否创建？",
+                        UiStrings.ConfirmCreateLogFolder(logFolder),
                         "ErrorReportMain",
                         MessageBoxButtons.YesNo,
                         MessageBoxIcon.Question);
@@ -564,7 +564,7 @@ namespace ErrorReportLauncher
                     }
                     catch (Exception ex)
                     {
-                        MessageBox.Show(this, "无法创建日志文件夹：\n" + ex.Message, "ErrorReportMain",
+                        MessageBox.Show(this, UiStrings.CreateLogFolderFailedPrefix + ex.Message, "ErrorReportMain",
                             MessageBoxButtons.OK, MessageBoxIcon.Error);
                         return null;
                     }
@@ -590,7 +590,7 @@ namespace ErrorReportLauncher
         {
             if (_popups.Count == 0)
             {
-                MessageBox.Show(this, "请先添加至少一个弹窗。", "ErrorReportMain",
+                MessageBox.Show(this, UiStrings.PopupRequired, "ErrorReportMain",
                     MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
@@ -600,7 +600,7 @@ namespace ErrorReportLauncher
             {
                 MessageBox.Show(
                     this,
-                    "无限循环弹窗必须是最后一个。\n\n它后面的弹窗永远不会执行，请调整顺序。",
+                    UiStrings.InfinitePopupOrderHelp,
                     "ErrorReportMain",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning);
@@ -614,7 +614,7 @@ namespace ErrorReportLauncher
                 {
                     MessageBox.Show(
                         this,
-                        $"第 {i + 1} 个弹窗的弹出次数必须是正整数。",
+                        UiStrings.InvalidRepeatCount(i + 1),
                         "ErrorReportMain",
                         MessageBoxButtons.OK,
                         MessageBoxIcon.Warning);
@@ -634,9 +634,9 @@ namespace ErrorReportLauncher
             {
                 MessageBox.Show(
                     this,
-                    "找不到 ErrorReportMain.dll。\n\n"
-                    + "请先构建 x64 Release 版本的 DLL，并把 DLL 放在启动器同目录，"
-                    + "或者放在项目的 x64\\Release 目录。",
+                    UiStrings.MissingDllIntro
+                    + UiStrings.DllLocationInstruction
+                    + UiStrings.AlternateDllLocation,
                     "ErrorReportMain",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error);
@@ -647,8 +647,8 @@ namespace ErrorReportLauncher
             {
                 MessageBox.Show(
                     this,
-                    "找到的 ErrorReportMain.dll 不是 x64 版本。\n\n"
-                    + "当前启动器是 x64，请使用 x64 Release 构建的 DLL。",
+                    UiStrings.WrongDllArchitectureIntro
+                    + UiStrings.UseX64DllInstruction,
                     "ErrorReportMain",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error);
@@ -657,8 +657,8 @@ namespace ErrorReportLauncher
 
             using var dialog = new SaveFileDialog
             {
-                Title = "生成播放器",
-                Filter = "可执行文件 (*.exe)|*.exe",
+                Title = UiStrings.GeneratePlayer,
+                Filter = UiStrings.ExecutableFileFilter,
                 FileName = "ErrorReportPlayer.exe",
                 DefaultExt = "exe",
                 AddExtension = true,
@@ -667,7 +667,7 @@ namespace ErrorReportLauncher
             };
             if (dialog.ShowDialog(this) != DialogResult.OK)
             {
-                _statusLabel.Text = "已取消";
+                _statusLabel.Text = UiStrings.Canceled;
                 return;
             }
 
@@ -684,11 +684,11 @@ namespace ErrorReportLauncher
                 };
                 Generator.Generate(Application.ExecutablePath, dllPath, dialog.FileName, config);
                 _statusLabel.ForeColor = MutedInk;
-                _statusLabel.Text = "已生成：" + dialog.FileName;
+                _statusLabel.Text = UiStrings.GeneratedFilePrefix + dialog.FileName;
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, "生成失败：\n" + ex.Message, "ErrorReportMain",
+                MessageBox.Show(this, UiStrings.GenerationFailedPrefix + ex.Message, "ErrorReportMain",
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
             finally
@@ -797,13 +797,13 @@ namespace ErrorReportLauncher
 
         private void ApplyHeaderScale()
         {
-            _header.Height = Math.Max(S(30), TextRenderer.MeasureText("弹出次数", Font).Height + S(8));
+            _header.Height = Math.Max(S(30), TextRenderer.MeasureText(UiStrings.Repeats, Font).Height + S(8));
             _header.ColumnStyles[0].Width = S(40);
             _header.ColumnStyles[1].Width = S(50);
             _header.ColumnStyles[3].Width = S(86);
-            _header.ColumnStyles[4].Width = S(95);
+            _header.ColumnStyles[4].Width = PopupRowControl.LoopColumnWidth(Font, _scale);
             _header.ColumnStyles[5].Width = S(56);
-            _header.ColumnStyles[6].Width = S(56);
+            _header.ColumnStyles[6].Width = PopupRowControl.CopyColumnWidth(Font, _scale);
             _header.ColumnStyles[7].Width = S(64);
         }
 

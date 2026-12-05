@@ -104,7 +104,7 @@ int CustomMessageBox(const wchar_t* Title,
     using errorreport::detail::ToWString;
 
     try {
-        const std::wstring title = ToWString(Title, L"错误");
+        const std::wstring title = ToWString(Title, errorreport::detail::LocalizedText(L"错误", L"Error"));
         const std::wstring text = ToWString(Text, L"");
         const std::wstring icon = Trim(ToWString(Icon, L"none"));
         const std::wstring buttons = Trim(ToWString(Buttons, L"ok"));

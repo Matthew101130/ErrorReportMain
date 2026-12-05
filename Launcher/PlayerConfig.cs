@@ -50,7 +50,7 @@ namespace ErrorReportLauncher
         {
             if (string.IsNullOrWhiteSpace(executablePath))
             {
-                throw new ArgumentException("可执行文件路径为空。", nameof(executablePath));
+                throw new ArgumentException(UiStrings.ExecutablePathRequired, nameof(executablePath));
             }
             if (config is null)
             {
@@ -70,7 +70,7 @@ namespace ErrorReportLauncher
                 List<PopupDefinition> popups = config.Popups ?? new List<PopupDefinition>();
                 if (popups.Count > MaxPopups)
                 {
-                    throw new InvalidOperationException("弹窗数量过多。");
+                    throw new InvalidOperationException(UiStrings.TooManyPopups);
                 }
                 writer.Write(popups.Count);
                 foreach (PopupDefinition popup in popups)

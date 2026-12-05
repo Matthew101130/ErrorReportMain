@@ -20,7 +20,7 @@ namespace ErrorReportLauncher
         private static readonly Encoding Utf8 = new UTF8Encoding(false);
         public const string Extension = "ermproj";
         public const string FileExtension = "." + Extension;
-        public const string Filter = "ErrorReportMain 项目 (*" + FileExtension + ")|*" + FileExtension;
+        public static string Filter => UiStrings.ProjectFileFilterPrefix + FileExtension + ")|*" + FileExtension;
 
         [DataMember(IsRequired = true)] public int Version { get; private set; } = CurrentVersion;
         [DataMember(IsRequired = true)] public List<PopupDefinition> Popups { get; set; } = new List<PopupDefinition>();
@@ -52,7 +52,7 @@ namespace ErrorReportLauncher
             var project = CreateSerializer().ReadObject(file) as LauncherProject;
             if (project is null || project.Version < 1 || project.Version > CurrentVersion)
             {
-                throw new InvalidDataException("当前启动器无法读取此项目版本。");
+                throw new InvalidDataException(UiStrings.UnsupportedProjectVersion);
             }
             if (project.Version == 1)
             {
@@ -66,7 +66,7 @@ namespace ErrorReportLauncher
             if (!Enum.IsDefined(typeof(ProjectMode), project.Mode) || project.LogFolder is null ||
                 project.Popups is null || project.Popups.Any(popup => !IsValidPopup(popup)))
             {
-                throw new InvalidDataException("项目缺少必要数据，或其中的弹窗配置无效。");
+                throw new InvalidDataException(UiStrings.InvalidProjectData);
             }
             if (project.UsesProjectFolder)
             {
@@ -80,7 +80,7 @@ namespace ErrorReportLauncher
                 {
                     if (!Regex.IsMatch(sourceFolder, @"\Acpp-source(?:-[0-9]+)?\z"))
                     {
-                        throw new InvalidDataException("C++ 源码包目录无效。");
+                        throw new InvalidDataException(UiStrings.InvalidCppPackageFolder);
                     }
                     project.PackagePath = Path.Combine(directory, sourceFolder);
                 }
@@ -89,7 +89,7 @@ namespace ErrorReportLauncher
             {
                 if (project.LegacyCode is null && (project.LegacySource is not null || project.LegacyPackage is not null))
                 {
-                    throw new InvalidDataException("旧项目缺少 C++ 流程源码。");
+                    throw new InvalidDataException(UiStrings.MissingLegacyFlowSource);
                 }
                 project.FlowCode = project.LegacyCode;
                 project.FlowSourcePath = project.LegacySource;
@@ -107,7 +107,7 @@ namespace ErrorReportLauncher
             string directory = Path.Combine(parent, name);
             if (Directory.Exists(directory) || File.Exists(directory))
             {
-                throw new IOException("同名项目文件夹已存在，请选择其他位置或名称：" + directory);
+                throw new IOException(UiStrings.ProjectFolderExistsPrefix + directory);
             }
             string pending = TemporaryPath(parent);
             Directory.CreateDirectory(pending);
@@ -140,7 +140,7 @@ namespace ErrorReportLauncher
             string directory = Path.GetDirectoryName(Path.GetFullPath(path))!;
             if (previous._savedSettings is null || !File.ReadAllBytes(path).SequenceEqual(previous._savedSettings))
             {
-                throw new IOException("项目配置已在外部修改。请重新打开项目，或将当前修改另存为新项目。");
+                throw new IOException(UiStrings.ProjectChangedOnDisk);
             }
             string flow = Path.Combine(directory, CppFlowProject.FlowFile);
             string? diskCode = FlowCode is not null && File.Exists(flow) ? CppFlowProject.ReadCode(flow) : null;

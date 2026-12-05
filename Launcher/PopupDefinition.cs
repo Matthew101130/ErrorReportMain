@@ -65,15 +65,15 @@ namespace ErrorReportLauncher
             return Function switch
             {
                 ReportFunction.DllMissing =>
-                    $"DllMissingError — {TextOr(ErrorProgram, "未知程序")} / {TextOr(MissingDll, "未知模块")}",
+                    $"DllMissingError — {TextOr(ErrorProgram, UiStrings.UnknownProgram)} / {TextOr(MissingDll, UiStrings.UnknownModule)}",
                 ReportFunction.ExeError =>
-                    $"ExeError — {TextOr(ErrorProgram, "未知程序")} / {TextOr(ErrorName, "未知异常")}",
+                    $"ExeError — {TextOr(ErrorProgram, UiStrings.UnknownProgram)} / {TextOr(ErrorName, UiStrings.UnknownException)}",
                 ReportFunction.MemoryError =>
-                    $"MemoryError — {TextOr(ErrorProgram, "未知程序")} / {TextOr(Operate, "0x00000000")}",
+                    $"MemoryError — {TextOr(ErrorProgram, UiStrings.UnknownProgram)} / {TextOr(Operate, "0x00000000")}",
                 ReportFunction.Custom =>
-                    $"CustomError — {TextOr(Title, "错误")}",
+                    $"CustomError — {TextOr(Title, UiStrings.Error)}",
                 ReportFunction.CustomMessageBox =>
-                    $"CustomMessageBox — {TextOr(Title, "错误")}",
+                    $"CustomMessageBox — {TextOr(Title, UiStrings.Error)}",
                 _ => Function.ToString(),
             };
         }
@@ -84,15 +84,15 @@ namespace ErrorReportLauncher
             return Function switch
             {
                 ReportFunction.DllMissing =>
-                    $"DllMissingError — {TextOr(ErrorProgram, "未知程序")}",
+                    $"DllMissingError — {TextOr(ErrorProgram, UiStrings.UnknownProgram)}",
                 ReportFunction.ExeError =>
-                    $"ExeError — {TextOr(ErrorProgram, "未知程序")} / {TextOr(ErrorName, "未知异常")}",
+                    $"ExeError — {TextOr(ErrorProgram, UiStrings.UnknownProgram)} / {TextOr(ErrorName, UiStrings.UnknownException)}",
                 ReportFunction.MemoryError =>
-                    $"MemoryError — {TextOr(ErrorProgram, "未知程序")} / {TextOr(Operate, "0x00000000")}",
+                    $"MemoryError — {TextOr(ErrorProgram, UiStrings.UnknownProgram)} / {TextOr(Operate, "0x00000000")}",
                 ReportFunction.Custom =>
-                    $"CustomError — {TextOr(Title, "错误")}",
+                    $"CustomError — {TextOr(Title, UiStrings.Error)}",
                 ReportFunction.CustomMessageBox =>
-                    $"CustomMessageBox — {TextOr(Title, "错误")}",
+                    $"CustomMessageBox — {TextOr(Title, UiStrings.Error)}",
                 _ => Function.ToString(),
             };
         }

@@ -17,15 +17,15 @@ namespace ErrorReportLauncher
         {
             if (string.IsNullOrWhiteSpace(launcherPath) || !File.Exists(launcherPath))
             {
-                throw new FileNotFoundException("找不到启动器自身。", launcherPath);
+                throw new FileNotFoundException(UiStrings.LauncherNotFound, launcherPath);
             }
             if (string.IsNullOrWhiteSpace(dllPath) || !File.Exists(dllPath))
             {
-                throw new FileNotFoundException("找不到 ErrorReportMain.dll。", dllPath);
+                throw new FileNotFoundException(UiStrings.DllNotFound, dllPath);
             }
             if (string.IsNullOrWhiteSpace(outputPath))
             {
-                throw new ArgumentException("输出路径为空。", nameof(outputPath));
+                throw new ArgumentException(UiStrings.TheOutputPathIsEmpty, nameof(outputPath));
             }
             if (config is null)
             {
@@ -36,13 +36,13 @@ namespace ErrorReportLauncher
             string fullOutput = Path.GetFullPath(outputPath);
             if (string.Equals(fullLauncher, fullOutput, StringComparison.OrdinalIgnoreCase))
             {
-                throw new InvalidOperationException("输出文件不能覆盖正在运行的启动器。");
+                throw new InvalidOperationException(UiStrings.CannotOverwriteLauncher);
             }
 
             string? outputDirectory = Path.GetDirectoryName(fullOutput);
             if (string.IsNullOrEmpty(outputDirectory))
             {
-                throw new InvalidOperationException("无法确定输出目录。");
+                throw new InvalidOperationException(UiStrings.OutputFolderUnavailable);
             }
             Directory.CreateDirectory(outputDirectory);
 

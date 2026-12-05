@@ -10,16 +10,16 @@ namespace ErrorReportLauncher
 {
     public sealed partial class MainForm
     {
-        private readonly ToolStripMenuItem _saveProjectItem = new ToolStripMenuItem("保存项目")
+        private readonly ToolStripMenuItem _saveProjectItem = new ToolStripMenuItem(UiStrings.SaveProject)
         {
             ShortcutKeys = Keys.Control | Keys.S, Enabled = false,
         };
-        private readonly ToolStripMenuItem _saveProjectAsItem = new ToolStripMenuItem("项目另存为…")
+        private readonly ToolStripMenuItem _saveProjectAsItem = new ToolStripMenuItem(UiStrings.SaveProjectAs)
         {
             ShortcutKeys = Keys.Control | Keys.Shift | Keys.S, Enabled = false,
         };
-        private readonly ToolStripMenuItem _openProjectFolderItem = new ToolStripMenuItem("打开项目文件夹") { Enabled = false };
-        private readonly ToolStripMenuItem _saveAndExitItem = new ToolStripMenuItem("保存并退出") { Enabled = false };
+        private readonly ToolStripMenuItem _openProjectFolderItem = new ToolStripMenuItem(UiStrings.OpenProjectFolder) { Enabled = false };
+        private readonly ToolStripMenuItem _saveAndExitItem = new ToolStripMenuItem(UiStrings.SaveAndExit) { Enabled = false };
         private ProjectMode? _projectMode;
         private string? _projectPath;
         private LauncherProject? _openedProject;
@@ -29,10 +29,10 @@ namespace ErrorReportLauncher
         private void BuildMenuBar()
         {
             var menu = new MenuStrip { BackColor = Canvas, ForeColor = Ink };
-            var project = new ToolStripMenuItem("项目(&P)");
-            var create = new ToolStripMenuItem("新建项目", null, (_, _) => _showProjectWindow(null, null), Keys.Control | Keys.N);
-            var open = new ToolStripMenuItem("打开项目…", null, (_, _) => OpenProject(), Keys.Control | Keys.O);
-            var recent = new ToolStripMenuItem("最近打开的项目");
+            var project = new ToolStripMenuItem(UiStrings.ProjectMenu);
+            var create = new ToolStripMenuItem(UiStrings.NewProject, null, (_, _) => _showProjectWindow(null, null), Keys.Control | Keys.N);
+            var open = new ToolStripMenuItem(UiStrings.OpenProjectMenuItem, null, (_, _) => OpenProject(), Keys.Control | Keys.O);
+            var recent = new ToolStripMenuItem(UiStrings.RecentProjects);
             recent.DropDown.ShowItemToolTips = true;
             project.DropDownOpening += (_, _) => PopulateRecentProjects(recent);
             _saveProjectItem.Click += (_, _) => SaveProject();
@@ -49,7 +49,7 @@ namespace ErrorReportLauncher
                 create, open, recent, new ToolStripSeparator(), _saveProjectItem, _saveProjectAsItem, _openProjectFolderItem,
                 new ToolStripSeparator(), _saveAndExitItem,
             });
-            menu.Items.AddRange(new ToolStripItem[] { project, _editMenu, _generateMenu, CreateHelpMenu() });
+            menu.Items.AddRange(new ToolStripItem[] { project, _editMenu, _generateMenu, CreateLanguageMenu(), CreateHelpMenu() });
             MainMenuStrip = menu;
             Controls.Add(menu);
         }
@@ -63,7 +63,7 @@ namespace ErrorReportLauncher
             string[] paths = RecentProjects.Load();
             if (paths.Length == 0)
             {
-                menu.DropDownItems.Add(new ToolStripMenuItem("暂无最近打开的项目") { Enabled = false });
+                menu.DropDownItems.Add(new ToolStripMenuItem(UiStrings.NoRecentProjects) { Enabled = false });
                 return;
             }
             foreach (string path in paths)
@@ -84,7 +84,7 @@ namespace ErrorReportLauncher
             }
             using var dialog = new OpenFileDialog
             {
-                Title = "打开 ErrorReportMain 项目", Filter = LauncherProject.Filter,
+                Title = UiStrings.OpenProjectTitle, Filter = LauncherProject.Filter,
                 DefaultExt = LauncherProject.Extension, RestoreDirectory = true,
             };
             if (dialog.ShowDialog(this) != DialogResult.OK)
@@ -120,7 +120,7 @@ namespace ErrorReportLauncher
             }
             catch (Exception error)
             {
-                MessageBox.Show(this, "无法打开项目。\n\n" + error.Message, "打开项目失败",
+                MessageBox.Show(this, UiStrings.OpenProjectFailedPrefix + error.Message, UiStrings.OpenProjectFailed,
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
@@ -181,7 +181,7 @@ namespace ErrorReportLauncher
                 }
                 using var dialog = new SaveFileDialog
                 {
-                    Title = "选择项目文件夹的上级目录和项目名", Filter = LauncherProject.Filter,
+                    Title = UiStrings.SelectProjectParentAndName, Filter = LauncherProject.Filter,
                     DefaultExt = LauncherProject.Extension, AddExtension = true, OverwritePrompt = false,
                     FileName = Path.GetFileNameWithoutExtension(path) ?? "ErrorReportMain",
                     InitialDirectory = initialDirectory ?? string.Empty, RestoreDirectory = true,
@@ -223,7 +223,7 @@ namespace ErrorReportLauncher
             }
             catch (Exception error)
             {
-                MessageBox.Show(this, "无法保存项目。\n\n" + error.Message, "保存项目失败",
+                MessageBox.Show(this, UiStrings.SaveProjectFailedPrefix + error.Message, UiStrings.SaveProjectFailed,
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return false;
             }
@@ -246,7 +246,7 @@ namespace ErrorReportLauncher
             {
                 if (!Directory.Exists(directory))
                 {
-                    throw new DirectoryNotFoundException("项目文件夹已移动、删除或无法访问。");
+                    throw new DirectoryNotFoundException(UiStrings.ProjectFolderUnavailable);
                 }
                 using Process? explorer = Process.Start(new ProcessStartInfo(directory)
                 {
@@ -256,7 +256,7 @@ namespace ErrorReportLauncher
             }
             catch (Exception error) when (error is Win32Exception || error is DirectoryNotFoundException)
             {
-                MessageBox.Show(this, error.Message + "\n\n" + directory, "无法打开项目文件夹",
+                MessageBox.Show(this, error.Message + "\n\n" + directory, UiStrings.OpenProjectFolderFailed,
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
@@ -282,12 +282,12 @@ namespace ErrorReportLauncher
         {
             if (_projectMode is not ProjectMode mode)
             {
-                Text = "新建项目 — ErrorReportMain 官方启动器";
+                Text = UiStrings.NewProjectWindowTitle;
                 return;
             }
-            string project = _projectPath is null ? "未命名项目" : Path.GetFileName(_projectPath);
-            string modeName = mode == ProjectMode.Sequential ? "顺序播放" : "C++ 流程";
-            Text = $"{project}{(_projectChanged ? "*" : string.Empty)} · {modeName} — ErrorReportMain 官方启动器";
+            string project = _projectPath is null ? UiStrings.UntitledProject : Path.GetFileName(_projectPath);
+            string modeName = mode == ProjectMode.Sequential ? UiStrings.SequentialMode : UiStrings.CppFlowMode;
+            Text = UiStrings.ProjectWindowTitle(project, (_projectChanged ? "*" : string.Empty), modeName);
         }
 
         private bool ConfirmProjectChange()
@@ -296,7 +296,7 @@ namespace ErrorReportLauncher
             {
                 return true;
             }
-            DialogResult result = MessageBox.Show(this, "当前项目有未保存的修改。现在保存吗？", "保存项目",
+            DialogResult result = MessageBox.Show(this, UiStrings.ConfirmSaveChanges, UiStrings.SaveProject,
                 MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button3);
             return result == DialogResult.No || (result == DialogResult.Yes && SaveProject());
         }

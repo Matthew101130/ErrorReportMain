@@ -119,7 +119,7 @@ namespace ErrorReportLauncher
                 | TextFormatFlags.TextBoxControl
                 | TextFormatFlags.EndEllipsis);
 
-            string[] labels = _data.Buttons.Length > 0 ? _data.Buttons : new[] { "确定" };
+            string[] labels = _data.Buttons.Length > 0 ? _data.Buttons : new[] { UiStrings.Ok };
             int buttonHeight = S(26);
             int gap = S(8);
             int horizontalPadding = S(12);

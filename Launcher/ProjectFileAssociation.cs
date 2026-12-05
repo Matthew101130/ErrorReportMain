@@ -80,7 +80,7 @@ namespace ErrorReportLauncher
         private static bool Register(RegistryKey classes, string? currentHandler, string launcherPath, string iconPath)
         {
             string executable = $"\"{launcherPath}\"";
-            bool changed = SetString(classes, ProgId, string.Empty, "ErrorReportMain 项目");
+            bool changed = SetString(classes, ProgId, string.Empty, UiStrings.ProjectFileTypeName);
             changed |= SetString(classes, $@"{ProgId}\DefaultIcon", string.Empty, $"\"{iconPath}\",0");
             changed |= SetString(classes, $@"{ProgId}\shell\open\command", string.Empty, executable + " \"%1\"");
             changed |= SetString(classes, $@"{LauncherProject.FileExtension}\OpenWithProgids", ProgId, string.Empty);

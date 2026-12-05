@@ -2,6 +2,7 @@ using System;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Linq;
 using System.Reflection;
 using System.Windows.Forms;
@@ -12,8 +13,8 @@ namespace ErrorReportLauncher
     public sealed partial class MainForm
     {
         private const string ProjectRepositoryUrl = "https://github.com/Matthew101130/ErrorReportMain";
-        private readonly ToolStripMenuItem _editMenu = new ToolStripMenuItem("编辑(&E)") { Enabled = false };
-        private readonly ToolStripMenuItem _generateMenu = new ToolStripMenuItem("生成(&G)") { Enabled = false };
+        private readonly ToolStripMenuItem _editMenu = new ToolStripMenuItem(UiStrings.EditMenu) { Enabled = false };
+        private readonly ToolStripMenuItem _generateMenu = new ToolStripMenuItem(UiStrings.GenerateMenu) { Enabled = false };
         private Action? _updatePopupMenuActions;
 
         private void ConfigureWorkflowMenus(ProjectMode mode)
@@ -31,12 +32,12 @@ namespace ErrorReportLauncher
                 }
             }
 
-            var add = new ToolStripMenuItem("添加弹窗…", null, (_, _) => AddPopup(editCallName: cppFlow),
+            var add = new ToolStripMenuItem(UiStrings.AddPopupMenuItem, null, (_, _) => AddPopup(editCallName: cppFlow),
                 Keys.Control | Keys.Shift | Keys.A);
-            var edit = new ToolStripMenuItem("编辑弹窗…", null, (_, _) => ForSelected(index => EditPopup(index, cppFlow)));
-            var copy = new ToolStripMenuItem("复制弹窗", null, (_, _) => ForSelected(CopyPopup),
+            var edit = new ToolStripMenuItem(UiStrings.EditPopupMenuItem, null, (_, _) => ForSelected(index => EditPopup(index, cppFlow)));
+            var copy = new ToolStripMenuItem(UiStrings.DuplicatePopup, null, (_, _) => ForSelected(CopyPopup),
                 Keys.Control | Keys.Shift | Keys.D);
-            var delete = new ToolStripMenuItem("删除弹窗…", null, (_, _) => ForSelected(DeletePopup));
+            var delete = new ToolStripMenuItem(UiStrings.DeletePopupMenuItem, null, (_, _) => ForSelected(DeletePopup));
             _editMenu.DropDownItems.AddRange(new ToolStripItem[] { add, edit, copy, delete });
 
             void UpdatePopupActions()
@@ -64,15 +65,68 @@ namespace ErrorReportLauncher
             _editMenu.Enabled = _generateMenu.Enabled = true;
         }
 
+        private ToolStripMenuItem CreateLanguageMenu()
+        {
+            var language = new ToolStripMenuItem(UiStrings.LanguageMenu);
+            var dropdown = new ToolStripDropDownMenu
+            {
+                ShowImageMargin = false,
+                ShowCheckMargin = true,
+                Renderer = new LanguageMenuRenderer(),
+            };
+            language.DropDown = dropdown;
+            language.Disposed += (_, _) => dropdown.Dispose();
+            AddLanguage(UiStrings.FollowSystemLanguage, LanguagePreference.System);
+            AddLanguage(UiStrings.SimplifiedChineseLanguage, LanguagePreference.SimplifiedChinese);
+            AddLanguage(UiStrings.EnglishLanguage, LanguagePreference.English);
+            return language;
+
+            void AddLanguage(string label, LanguagePreference preference)
+            {
+                var item = new ToolStripMenuItem(label, null, (_, _) =>
+                {
+                    if (preference == UiLanguage.Preference) return;
+                    if (UiLanguage.TrySavePreference(preference))
+                    {
+                        MessageBox.Show(this, UiStrings.RestartForLanguage, UiStrings.LanguageTitle,
+                            MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    }
+                    else
+                    {
+                        MessageBox.Show(this, UiStrings.LanguageSaveFailed, UiStrings.LanguageTitle,
+                            MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    }
+                }) { Checked = preference == UiLanguage.Preference };
+                language.DropDownOpening += (_, _) => item.Checked = preference == UiLanguage.Preference;
+                language.DropDownItems.Add(item);
+            }
+        }
+
+        private sealed class LanguageMenuRenderer : ToolStripProfessionalRenderer
+        {
+            protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
+            {
+                Rectangle area = e.ImageRectangle;
+                int diameter = Math.Max(3, Math.Min(area.Width, area.Height) * 2 / 5);
+                Color color = SystemInformation.HighContrast && e.Item.Selected ? SystemColors.HighlightText : Ink;
+                using var brush = new SolidBrush(color);
+                SmoothingMode previous = e.Graphics.SmoothingMode;
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                e.Graphics.FillEllipse(brush, area.X + (area.Width - diameter) / 2,
+                    area.Y + (area.Height - diameter) / 2, diameter, diameter);
+                e.Graphics.SmoothingMode = previous;
+            }
+        }
+
         private ToolStripMenuItem CreateHelpMenu()
         {
-            var help = new ToolStripMenuItem("帮助(&H)");
-            var about = new ToolStripMenuItem("关于 ErrorReportMain…", null, (_, _) =>
+            var help = new ToolStripMenuItem(UiStrings.HelpMenu);
+            var about = new ToolStripMenuItem(UiStrings.AboutMenuItem, null, (_, _) =>
             {
                 using Form dialog = CreateAboutDialog();
                 dialog.ShowDialog(this);
             });
-            var repository = new ToolStripMenuItem("打开 GitHub 仓库", null, (_, _) => OpenProjectRepository(this))
+            var repository = new ToolStripMenuItem(UiStrings.OpenGitHubRepository, null, (_, _) => OpenProjectRepository(this))
             {
                 ToolTipText = ProjectRepositoryUrl,
             };
@@ -87,7 +141,7 @@ namespace ErrorReportLauncher
             int Pixels(int value) => (int)Math.Round(value * scale);
             var dialog = new Form
             {
-                Text = "关于 ErrorReportMain", Icon = Icon, Font = Font,
+                Text = UiStrings.AboutTitle, Icon = Icon, Font = Font,
                 StartPosition = FormStartPosition.CenterParent, ShowInTaskbar = false,
                 FormBorderStyle = FormBorderStyle.FixedDialog, MinimizeBox = false, MaximizeBox = false,
                 AutoScaleMode = AutoScaleMode.None, AutoScroll = true, BackColor = Canvas, ForeColor = Ink,
@@ -109,11 +163,11 @@ namespace ErrorReportLauncher
             {
                 card.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             }
-            var heading = NewLabel("ErrorReportMain 官方启动器");
+            var heading = NewLabel(UiStrings.LauncherName);
             heading.Font = new Font("Microsoft YaHei UI", 10F, FontStyle.Bold);
             heading.Margin = new Padding(0, 0, 0, Pixels(8));
             card.Controls.Add(heading, 0, 0);
-            var description = NewLabel("制作 Windows 弹窗并生成可独立运行的 EXE，支持顺序播放和 C++ 流程。");
+            var description = NewLabel(UiStrings.LauncherDescription);
             description.MaximumSize = new Size(Pixels(410), 0);
             description.Margin = new Padding(0, 0, 0, Pixels(10));
             card.Controls.Add(description, 0, 1);
@@ -122,20 +176,20 @@ namespace ErrorReportLauncher
             details.Margin = new Padding(0, 0, 0, Pixels(10));
             details.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             details.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            AddDetail("构建版本", LauncherVersion());
-            AddDetail("维护者", "Matthew101130、AzureF-0131");
-            AddDetail("许可证", "MIT");
-            AddDetail("运行环境", "Windows x64 · .NET Framework 4.8");
+            AddDetail(UiStrings.BuildVersion, LauncherVersion());
+            AddDetail(UiStrings.Maintainers, "Matthew101130、AzureF-0131");
+            AddDetail(UiStrings.License, "MIT");
+            AddDetail(UiStrings.Runtime, "Windows x64 · .NET Framework 4.8");
             card.Controls.Add(details, 0, 2);
             var link = new LinkLabel
             {
-                Text = ProjectRepositoryUrl, AccessibleName = "打开 GitHub 仓库", AutoSize = true,
+                Text = ProjectRepositoryUrl, AccessibleName = UiStrings.OpenGitHubRepository, AutoSize = true,
                 LinkColor = UseSystemColors ? SystemColors.HotTrack : Accent, Margin = new Padding(0),
             };
             link.LinkClicked += (_, _) => OpenProjectRepository(dialog);
             card.Controls.Add(link, 0, 3);
 
-            var close = new Button { Text = "关闭", DialogResult = DialogResult.Cancel };
+            var close = new Button { Text = UiStrings.Close, DialogResult = DialogResult.Cancel };
             StyleButton(close, height: Pixels(30));
             var footer = NewButtons(close);
             footer.FlowDirection = FlowDirection.RightToLeft;
@@ -169,7 +223,7 @@ namespace ErrorReportLauncher
         {
             Assembly assembly = typeof(MainForm).Assembly;
             string version = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]
-                ?? assembly.GetName().Version?.ToString() ?? "未知";
+                ?? assembly.GetName().Version?.ToString() ?? UiStrings.Unknown;
             string? betaProject = assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
                 .FirstOrDefault(attribute => attribute.Key == "LauncherBetaProject")?.Value;
             return string.IsNullOrEmpty(betaProject) ? version : $"{version} (beta: Project \"{betaProject}\")";
@@ -183,7 +237,7 @@ namespace ErrorReportLauncher
             }
             catch (Exception error) when (error is Win32Exception || error is InvalidOperationException)
             {
-                MessageBox.Show(owner, "无法打开默认浏览器。\n\n" + ProjectRepositoryUrl, "打开 GitHub 仓库",
+                MessageBox.Show(owner, UiStrings.BrowserFailurePrefix + ProjectRepositoryUrl, UiStrings.OpenGitHubRepository,
                     MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         }

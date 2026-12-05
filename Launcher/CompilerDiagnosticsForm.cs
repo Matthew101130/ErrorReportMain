@@ -17,10 +17,10 @@ namespace ErrorReportLauncher
         {
             Dock = DockStyle.Top, ReadOnly = true, WordWrap = false, DetectUrls = false,
             ScrollBars = RichTextBoxScrollBars.Both, BorderStyle = BorderStyle.None,
-            AccessibleName = "出错位置附近的代码",
+            AccessibleName = UiStrings.SourceNearTheDiagnostic,
         };
         private readonly TabControl _tabs = new TabControl { Dock = DockStyle.Fill, Margin = new Padding(0) };
-        private readonly Button _locate = new Button { Text = "定位到代码", Enabled = false };
+        private readonly Button _locate = new Button { Text = UiStrings.GoToCode, Enabled = false };
         private readonly string _buildDirectory;
         private readonly string[]? _sourceLines;
         private readonly Predicate<int> _canLocate;
@@ -59,9 +59,9 @@ namespace ErrorReportLauncher
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             string summary = diagnostics.Count == 0 ? "" :
-                $"{diagnostics.Count(item => item.Severity == DiagnosticSeverity.Error)} 个错误 · " +
-                $"{diagnostics.Count(item => item.Severity == DiagnosticSeverity.Warning)} 个警告";
-            layout.Controls.Add(SectionHeader(compiledCode is null ? title : "C++ 流程编译失败", summary), 0, 0);
+                UiStrings.ErrorCount(diagnostics.Count(item => item.Severity == DiagnosticSeverity.Error)) +
+                UiStrings.WarningCount(diagnostics.Count(item => item.Severity == DiagnosticSeverity.Warning));
+            layout.Controls.Add(SectionHeader(compiledCode is null ? title : UiStrings.CppFlowBuildFailed, summary), 0, 0);
             if ((compiledCode is null || diagnostics.Count == 0) && guidance is not null)
             {
                 var explanation = NewLabel(guidance);
@@ -78,12 +78,12 @@ namespace ErrorReportLauncher
             {
                 _tabs.TabPages.Add(BuildDiagnosticTab(diagnostics));
             }
-            var outputPage = new TabPage("原始输出") { BackColor = SystemColors.Window, Padding = new Padding(Pixels(10)) };
+            var outputPage = new TabPage(UiStrings.RawOutput) { BackColor = SystemColors.Window, Padding = new Padding(Pixels(10)) };
             var output = new TextBox
             {
                 Dock = DockStyle.Fill, ReadOnly = true, Multiline = true, WordWrap = false,
                 BackColor = SystemColors.Window, ForeColor = Ink, ScrollBars = ScrollBars.Both,
-                AccessibleName = "编译器原始输出",
+                AccessibleName = UiStrings.RawCompilerOutput,
                 Text = CppFlowProject.NormalizeCode(failure.Output).Replace("\n", Environment.NewLine),
             };
             var outputLayout = NewPanel(1);
@@ -98,10 +98,10 @@ namespace ErrorReportLauncher
 
             StyleButton(_locate, primary: true, height: Pixels(30));
             _locate.Click += (_, _) => LocateSelected();
-            var copy = new Button { Text = "复制原始输出", Enabled = failure.Output.Length > 0 };
+            var copy = new Button { Text = UiStrings.CopyRawOutput, Enabled = failure.Output.Length > 0 };
             StyleButton(copy, height: Pixels(30));
             copy.Click += (_, _) => CopyOutput(failure.Output);
-            var close = new Button { Text = "关闭", DialogResult = DialogResult.Cancel };
+            var close = new Button { Text = UiStrings.Close, DialogResult = DialogResult.Cancel };
             StyleButton(close, height: Pixels(30));
             var footer = NewButtons(close, _locate, copy);
             footer.FlowDirection = FlowDirection.RightToLeft;
@@ -116,7 +116,7 @@ namespace ErrorReportLauncher
 
         private TabPage BuildDiagnosticTab(IReadOnlyList<CompilerDiagnostic> diagnostics)
         {
-            var page = new TabPage("问题列表") { BackColor = SystemColors.Window, Padding = new Padding(Pixels(10)) };
+            var page = new TabPage(UiStrings.Diagnostics) { BackColor = SystemColors.Window, Padding = new Padding(Pixels(10)) };
             var split = NewPanel(1);
             var listHeight = new RowStyle(SizeType.Absolute);
             split.RowStyles.Add(listHeight);
@@ -139,7 +139,7 @@ namespace ErrorReportLauncher
             _diagnostics.DefaultCellStyle.SelectionForeColor = SelectionText;
             _diagnostics.DefaultCellStyle.Padding = new Padding(Pixels(5), 0, Pixels(5), 0);
             _diagnostics.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
-            int lineHeight = TextRenderer.MeasureText("编译器消息", Font).Height;
+            int lineHeight = TextRenderer.MeasureText(UiStrings.CompilerMessage, Font).Height;
             _diagnostics.ColumnHeadersHeight = Math.Max(Pixels(30), lineHeight + Pixels(8));
             _diagnostics.RowTemplate.Height = Math.Max(Pixels(27), lineHeight + Pixels(6));
             if (!UseSystemColors)
@@ -153,15 +153,15 @@ namespace ErrorReportLauncher
             }
             _diagnostics.Columns.Add(new DataGridViewTextBoxColumn
             {
-                HeaderText = "类别", Width = Pixels(72), SortMode = DataGridViewColumnSortMode.NotSortable,
+                HeaderText = UiStrings.Severity, Width = Pixels(72), SortMode = DataGridViewColumnSortMode.NotSortable,
             });
             _diagnostics.Columns.Add(new DataGridViewTextBoxColumn
             {
-                HeaderText = "位置", Width = Pixels(158), SortMode = DataGridViewColumnSortMode.NotSortable,
+                HeaderText = UiStrings.Location, Width = Pixels(158), SortMode = DataGridViewColumnSortMode.NotSortable,
             });
             _diagnostics.Columns.Add(new DataGridViewTextBoxColumn
             {
-                HeaderText = "编译器消息", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill,
+                HeaderText = UiStrings.CompilerMessage, AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill,
                 SortMode = DataGridViewColumnSortMode.NotSortable,
             });
             int firstError = -1;
@@ -169,9 +169,9 @@ namespace ErrorReportLauncher
             {
                 string kind = item.Severity switch
                 {
-                    DiagnosticSeverity.Error => "错误",
-                    DiagnosticSeverity.Warning => "警告",
-                    _ => "说明",
+                    DiagnosticSeverity.Error => UiStrings.Error,
+                    DiagnosticSeverity.Warning => UiStrings.Warning,
+                    _ => UiStrings.Note,
                 };
                 int index = _diagnostics.Rows.Add(kind, item.Location, item.Message);
                 DataGridViewRow row = _diagnostics.Rows[index];
@@ -270,9 +270,9 @@ namespace ErrorReportLauncher
                 return;
             }
             string location = item.FileName;
-            if (item.Line is int position) location += $" · 第 {position} 行";
-            if (item.Column is int column) location += $"，第 {column} 列";
-            _detailTitle.Text = location.Length == 0 ? "编译器消息" : location;
+            if (item.Line is int position) location += UiStrings.DiagnosticLine(position);
+            if (item.Column is int column) location += UiStrings.DiagnosticColumn(column);
+            _detailTitle.Text = location.Length == 0 ? UiStrings.CompilerMessage : location;
             _detail.Text = item.Message;
 
             if (sourceLine is int target && _sourceLines is not null && target <= _sourceLines.Length)
@@ -325,7 +325,7 @@ namespace ErrorReportLauncher
             }
             catch (ExternalException)
             {
-                MessageBox.Show(this, "剪贴板暂时不可用。", "复制失败", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(this, UiStrings.ClipboardUnavailable, UiStrings.CopyFailed, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         }
     }

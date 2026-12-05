@@ -220,7 +220,7 @@ std::vector<std::wstring> ParseButtons(const wchar_t* buttons) {
     }
 
     if (result.empty()) {
-        result.emplace_back(L"确定");
+        result.emplace_back(errorreport::detail::LocalizedText(L"确定", L"OK"));
     }
     return result;
 }
@@ -633,7 +633,7 @@ int CustomError(const wchar_t* Title,
         state.iconKind = ParseIconKind(Icon);
         state.hideClose = (HideCloseButton != 0);
 
-        const std::wstring title = (Title != nullptr && Title[0] != L'\0') ? Title : L"错误";
+        const std::wstring title = errorreport::detail::ToWString(Title, errorreport::detail::LocalizedText(L"错误", L"Error"));
         const std::vector<BYTE> dialogTemplate = BuildDialogTemplate(title, state.hideClose);
 
         const HWND owner = errorreport::detail::GetErrorMessageOwner();
