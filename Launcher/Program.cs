@@ -9,6 +9,7 @@ namespace ErrorReportLauncher
         [STAThread]
         private static void Main(string[] args)
         {
+            UiLanguage.Initialize();
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
 

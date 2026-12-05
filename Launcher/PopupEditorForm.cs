@@ -65,7 +65,7 @@ namespace ErrorReportLauncher
             Func<string, string?>? validateCallName, string defaultCallName = "")
         {
             _validateCallName = validateCallName;
-            Text = isEdit ? "编辑弹窗" : "添加弹窗";
+            Text = isEdit ? UiStrings.EditPopup : UiStrings.AddPopup;
             Font = new Font("Microsoft YaHei UI", 9F);
             StartPosition = FormStartPosition.CenterParent;
             FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -93,11 +93,11 @@ namespace ErrorReportLauncher
 
         private void CreateControls()
         {
-            _functions.Add(new FunctionOption(ReportFunction.DllMissing, "DllMissingError — 缺少 DLL"));
-            _functions.Add(new FunctionOption(ReportFunction.ExeError, "ExeError — 应用程序异常"));
-            _functions.Add(new FunctionOption(ReportFunction.MemoryError, "MemoryError — 内存错误"));
-            _functions.Add(new FunctionOption(ReportFunction.Custom, "CustomError — 自定义窗口"));
-            _functions.Add(new FunctionOption(ReportFunction.CustomMessageBox, "CustomMessageBox — 标准消息框"));
+            _functions.Add(new FunctionOption(ReportFunction.DllMissing, UiStrings.MissingDllPopupType));
+            _functions.Add(new FunctionOption(ReportFunction.ExeError, UiStrings.ApplicationExceptionPopupType));
+            _functions.Add(new FunctionOption(ReportFunction.MemoryError, UiStrings.MemoryErrorPopupType));
+            _functions.Add(new FunctionOption(ReportFunction.Custom, UiStrings.CustomDialogPopupType));
+            _functions.Add(new FunctionOption(ReportFunction.CustomMessageBox, UiStrings.StandardMessageBoxPopupType));
             foreach (FunctionOption option in _functions)
             {
                 _functionCombo.Items.Add(option);
@@ -119,47 +119,39 @@ namespace ErrorReportLauncher
             _paramsTable.Dock = DockStyle.Top;
             _paramsTable.GrowStyle = TableLayoutPanelGrowStyle.AddRows;
             _paramsTable.Margin = new Padding(0);
-            _paramsTable.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 96F));
+            _paramsTable.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             _paramsTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
 
             _errorProgram.Text = "Demo.exe";
             _missingDll.Text = "MSVCP140.dll";
             _errorName.Text = "0xC0000005";
-            _errorCode.Text = "Access violation";
+            _errorCode.Text = UiStrings.SampleAccessViolation;
             _address.Text = "0x00007FF612340000";
             _operate.Text = "0x00401000";
             _memoryAddress.Text = "0x00000000";
             _cannotBe.Text = "read";
 
-            _customTitle.Text = "自定义错误";
-            _customText.Text = "这里是可以自定义的正文。\r\n可以换行。";
+            _customTitle.Text = UiStrings.CustomError;
+            _customText.Text = UiStrings.DefaultCustomMessage;
             _customText.Multiline = true;
             _customText.Height = 64;
             _customText.ScrollBars = ScrollBars.Vertical;
             _customText.AcceptsReturn = true;
 
             _customIcon.DropDownStyle = ComboBoxStyle.DropDownList;
-            _customIcon.Items.AddRange(new object[] { "无", "错误", "警告", "信息", "问号" });
+            _customIcon.Items.AddRange(new object[] { UiStrings.None, UiStrings.Error, UiStrings.Warning, UiStrings.Information, UiStrings.Question });
             _customIcon.SelectedIndex = 1;
 
             _messageBoxButtonsCombo.DropDownStyle = ComboBoxStyle.DropDownList;
-            _messageBoxButtonsCombo.Items.AddRange(new object[]
-            {
-                "确定",
-                "确定|取消",
-                "是|否",
-                "是|否|取消",
-                "重试|取消",
-                "中止|重试|忽略",
-                "取消|重试|继续",
-            });
+            _messageBoxButtonsCombo.Items.AddRange(MessageBoxButtonSets
+                .Select(key => string.Join(" / ", GetMessageBoxButtonLabels(key))).ToArray());
             _messageBoxButtonsCombo.SelectedIndex = 0;
 
-            _messageBoxHelp.Text = "显示帮助按钮";
+            _messageBoxHelp.Text = UiStrings.ShowHelpButton;
             _messageBoxHelp.AutoSize = true;
             _messageBoxHelp.Margin = new Padding(0, 8, 0, 4);
 
-            _hideClose.Text = "隐藏右上角关闭按钮";
+            _hideClose.Text = UiStrings.HideCloseButton;
             _hideClose.AutoSize = true;
 
             _buttonsPanel.AutoSize = true;
@@ -168,7 +160,7 @@ namespace ErrorReportLauncher
             _buttonsPanel.Anchor = AnchorStyles.Left | AnchorStyles.Right;
             _buttonsPanel.Margin = new Padding(0);
 
-            string[] buttonLabels = { "确定", "取消", "是", "否", "重试", "忽略", "中止", "继续" };
+            string[] buttonLabels = { UiStrings.Ok, UiStrings.Cancel, UiStrings.Yes, UiStrings.No, UiStrings.Retry, UiStrings.Ignore, UiStrings.Abort, UiStrings.Continue };
             _buttonChecks = new CheckBox[buttonLabels.Length];
             for (int i = 0; i < buttonLabels.Length; i++)
             {
@@ -184,7 +176,7 @@ namespace ErrorReportLauncher
             }
             _buttonChecks[0].Checked = true;
             var customButtonsTip = new ToolTip();
-            customButtonsTip.SetToolTip(_customButtonSpec, "填写按钮文字，用 | 分隔，最多 8 个。留空时使用上面的常用按钮。");
+            customButtonsTip.SetToolTip(_customButtonSpec, UiStrings.CustomButtonHelp);
             _customButtonSpec.TextChanged += (_, _) =>
             {
                 _buttonsPanel.Enabled = string.IsNullOrWhiteSpace(_customButtonSpec.Text);
@@ -211,15 +203,15 @@ namespace ErrorReportLauncher
             _browseButton.Text = string.Empty;
             _browseButton.Image = _browseIcon;
             _browseButton.ImageAlign = ContentAlignment.MiddleCenter;
-            _browseButton.AccessibleName = "选择日志文件夹";
+            _browseButton.AccessibleName = UiStrings.ChooseLogFolder;
             _browseButton.Width = 36;
             _browseButton.Height = 25;
             _browseButton.Margin = new Padding(0, 4, 0, 4);
             _browseButton.Click += (_, _) => BrowseLogFolder();
             var browseTip = new ToolTip();
-            browseTip.SetToolTip(_browseButton, "选择日志文件夹");
+            browseTip.SetToolTip(_browseButton, UiStrings.ChooseLogFolder);
 
-            _useRuntimeFolder.Text = "日志生成在运行文件夹";
+            _useRuntimeFolder.Text = UiStrings.SaveLogsBesideTheEXE;
             _useRuntimeFolder.AutoSize = true;
             _useRuntimeFolder.Checked = true;
             _useRuntimeFolder.Margin = new Padding(0, 8, 0, 4);
@@ -227,12 +219,12 @@ namespace ErrorReportLauncher
             var runtimeTip = new ToolTip();
             runtimeTip.SetToolTip(
                 _useRuntimeFolder,
-                "勾选后，生成的程序会把日志写在它自己所在的文件夹，此时日志文件夹输入框被禁用；\n"
-                + "取消勾选则日志固定写在上面指定的日志文件夹。");
+                UiStrings.RuntimeLogDisablesFolderExplanation
+                + UiStrings.SelectedLogFolderExplanation);
             _useRuntimeFolder.CheckedChanged += (_, _) => UpdateLogFolderEnabledState();
             UpdateLogFolderEnabledState();
 
-            _generateButton.Text = "生成 .exe";
+            _generateButton.Text = UiStrings.GeneratePopupExe;
             _generateButton.Width = 120;
             _generateButton.Height = 32;
             _generateButton.Margin = new Padding(0, 0, 12, 0);
@@ -246,11 +238,11 @@ namespace ErrorReportLauncher
             _statusLabel.ForeColor = Color.DimGray;
             _statusLabel.Margin = new Padding(0, 4, 0, 0);
 
-            _okButton.Text = "确定";
+            _okButton.Text = UiStrings.Ok;
             StyleButton(_okButton, primary: true, horizontalPadding: 18);
             _okButton.Click += (_, _) => ConfirmEdit();
 
-            _cancelButton.Text = "取消";
+            _cancelButton.Text = UiStrings.Cancel;
             StyleButton(_cancelButton, horizontalPadding: 18);
             _cancelButton.DialogResult = DialogResult.Cancel;
         }
@@ -281,7 +273,7 @@ namespace ErrorReportLauncher
             settings.Margin = new Padding(0, 0, 0, 10);
             settings.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             settings.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            settings.Controls.Add(SectionHeader("弹窗设置", string.Empty), 0, 0);
+            settings.Controls.Add(SectionHeader(UiStrings.PopupSettings, string.Empty), 0, 0);
             settings.Controls.Add(_paramsTable, 0, 1);
             _content.Controls.Add(settings, 0, 0);
 
@@ -290,7 +282,7 @@ namespace ErrorReportLauncher
             previewCard.Margin = new Padding(0);
             previewCard.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             previewCard.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            previewCard.Controls.Add(SectionHeader("实时预览", string.Empty), 0, 0);
+            previewCard.Controls.Add(SectionHeader(UiStrings.LivePreview, string.Empty), 0, 0);
             previewCard.Controls.Add(_preview, 0, 1);
             _content.Controls.Add(previewCard, 0, 1);
 
@@ -348,7 +340,7 @@ namespace ErrorReportLauncher
             PopupDefinition definition = BuildDefinition();
             if (_validateCallName?.Invoke(definition.CallName) is string nameError)
             {
-                MessageBox.Show(this, nameError, "调用名无效", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(this, nameError, UiStrings.InvalidCallName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 _callName.Focus();
                 _callName.SelectAll();
                 return;
@@ -356,7 +348,7 @@ namespace ErrorReportLauncher
             if (definition.Function == ReportFunction.Custom &&
                 PopupDefinition.ParseCustomButtons(definition.Buttons).Length > 8)
             {
-                MessageBox.Show(this, "最多可配置 8 个按钮。", "ErrorReportMain",
+                MessageBox.Show(this, UiStrings.MaximumCustomButtons, "ErrorReportMain",
                     MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
@@ -441,18 +433,7 @@ namespace ErrorReportLauncher
                     tokens.Where(token => !string.Equals(token.Trim(), "help", StringComparison.OrdinalIgnoreCase)));
             }
 
-            string chinese = baseSpec.Trim().ToLowerInvariant() switch
-            {
-                "okcancel" => "确定|取消",
-                "yesno" => "是|否",
-                "yesnocancel" => "是|否|取消",
-                "retrycancel" => "重试|取消",
-                "abortretryignore" => "中止|重试|忽略",
-                "canceltrycontinue" => "取消|重试|继续",
-                _ => "确定",
-            };
-
-            int index = _messageBoxButtonsCombo.Items.IndexOf(chinese);
+            int index = Array.IndexOf(MessageBoxButtonSets, baseSpec.Trim().ToLowerInvariant());
             _messageBoxButtonsCombo.SelectedIndex = index >= 0 ? index : 0;
             _messageBoxHelp.Checked = hasHelp;
         }
@@ -488,10 +469,10 @@ namespace ErrorReportLauncher
             _paramsTable.Controls.Clear();
             _paramsTable.RowStyles.Clear();
             _paramsTable.RowCount = 0;
-            AddRow("弹窗类型", _functionCombo);
+            AddRow(UiStrings.PopupType, _functionCombo);
             if (_validateCallName is not null)
             {
-                AddRow("调用名", _callName);
+                AddRow(UiStrings.CallName, _callName);
             }
 
             switch (option.Kind)
@@ -499,8 +480,8 @@ namespace ErrorReportLauncher
                 case ReportFunction.DllMissing:
                     EnsureDefault(_errorProgram, "Demo.exe");
                     EnsureDefault(_missingDll, "MSVCP140.dll");
-                    AddRow("程序名", _errorProgram);
-                    AddRow("缺失模块", _missingDll);
+                    AddRow(UiStrings.Program, _errorProgram);
+                    AddRow(UiStrings.MissingModule, _missingDll);
                     break;
 
                 case ReportFunction.ExeError:
@@ -508,10 +489,10 @@ namespace ErrorReportLauncher
                     EnsureDefault(_errorName, "0xC0000005");
                     EnsureDefault(_errorCode, "Access violation");
                     EnsureDefault(_address, "0x00007FF612340000");
-                    AddRow("程序名", _errorProgram);
-                    AddRow("异常名", _errorName);
-                    AddRow("错误代码", _errorCode);
-                    AddRow("地址", _address);
+                    AddRow(UiStrings.Program, _errorProgram);
+                    AddRow(UiStrings.ExceptionName, _errorName);
+                    AddRow(UiStrings.ErrorCode, _errorCode);
+                    AddRow(UiStrings.Address, _address);
                     break;
 
                 case ReportFunction.MemoryError:
@@ -519,27 +500,27 @@ namespace ErrorReportLauncher
                     EnsureDefault(_operate, "0x00401000");
                     EnsureDefault(_memoryAddress, "0x00000000");
                     EnsureDefault(_cannotBe, "read");
-                    AddRow("程序名", _errorProgram);
-                    AddRow("指令地址", _operate);
-                    AddRow("被引用地址", _memoryAddress);
-                    AddRow("访问类型", _cannotBe);
+                    AddRow(UiStrings.Program, _errorProgram);
+                    AddRow(UiStrings.InstructionAddress, _operate);
+                    AddRow(UiStrings.ReferencedAddress, _memoryAddress);
+                    AddRow(UiStrings.AccessType, _cannotBe);
                     break;
 
                 case ReportFunction.Custom:
-                    AddRow("标题", _customTitle);
-                    AddRow("正文", _customText, 74);
-                    AddRow("图标", _customIcon);
-                    AddRow("按钮", _buttonsPanel, height: null);
-                    AddRow("自定义按钮", _customButtonSpec);
-                    AddRow("选项", _hideClose);
+                    AddRow(UiStrings.Title, _customTitle);
+                    AddRow(UiStrings.Message, _customText, 74);
+                    AddRow(UiStrings.Icon, _customIcon);
+                    AddRow(UiStrings.Buttons, _buttonsPanel, height: null);
+                    AddRow(UiStrings.CustomButtons, _customButtonSpec);
+                    AddRow(UiStrings.Options, _hideClose);
                     break;
 
                 case ReportFunction.CustomMessageBox:
-                    AddRow("标题", _customTitle);
-                    AddRow("正文", _customText, 74);
-                    AddRow("图标", _customIcon);
-                    AddRow("按钮组合", _messageBoxButtonsCombo);
-                    AddRow("选项", _messageBoxHelp);
+                    AddRow(UiStrings.Title, _customTitle);
+                    AddRow(UiStrings.Message, _customText, 74);
+                    AddRow(UiStrings.Icon, _customIcon);
+                    AddRow(UiStrings.ButtonSet, _messageBoxButtonsCombo);
+                    AddRow(UiStrings.Options, _messageBoxHelp);
                     break;
             }
 
@@ -565,6 +546,7 @@ namespace ErrorReportLauncher
             var caption = NewLabel(label);
             caption.ForeColor = MutedInk;
             caption.Margin = new Padding(S(3), 0, S(8), 0);
+            caption.MinimumSize = new Size(S(85), 0);
             _generatedControls.Add(caption);
             _paramsTable.Controls.Add(caption, 0, row);
 
@@ -617,34 +599,34 @@ namespace ErrorReportLauncher
                 return new PreviewData();
             }
 
-            string program = TextOr(_errorProgram.Text, "未知程序");
+            string program = TextOr(_errorProgram.Text, UiStrings.UnknownProgram);
 
             switch (option.Kind)
             {
                 case ReportFunction.DllMissing:
                 {
-                    string missingDll = TextOr(_missingDll.Text, "未知模块");
+                    string missingDll = TextOr(_missingDll.Text, UiStrings.UnknownModule);
                     return new PreviewData
                     {
-                        Title = $"{program} - 系统错误",
-                        Body = $"无法启动此程序，因为计算机中丢失 {missingDll}。尝试重新安装该程序以解决此问题。",
+                        Title = UiStrings.SystemErrorTitle(program),
+                        Body = UiStrings.MissingDllBody(missingDll),
                         Icon = "error",
-                        Buttons = new[] { "确定" },
+                        Buttons = new[] { UiStrings.Ok },
                     };
                 }
 
                 case ReportFunction.ExeError:
                 {
-                    string errorName = TextOr(_errorName.Text, "未知异常");
-                    string errorCode = TextOr(_errorCode.Text, "未知代码");
-                    string address = TextOr(_address.Text, "未知地址");
+                    string errorName = TextOr(_errorName.Text, UiStrings.UnknownException);
+                    string errorCode = TextOr(_errorCode.Text, UiStrings.UnknownCode);
+                    string address = TextOr(_address.Text, UiStrings.UnknownAddress);
                     return new PreviewData
                     {
-                        Title = $"{program} - 应用程序错误",
-                        Body = $"应用程序发生异常 {errorName} ({errorCode})，位置为 {address}。\r\n\r\n"
-                               + "要终止程序，请单击“确定”。\r\n要调试程序，请单击“取消”。",
+                        Title = UiStrings.ApplicationErrorTitle(program),
+                        Body = UiStrings.ApplicationErrorBody(errorName, errorCode, address)
+                               + UiStrings.TerminateOrDebugInstructions,
                         Icon = "error",
-                        Buttons = new[] { "确定", "取消" },
+                        Buttons = new[] { UiStrings.Ok, UiStrings.Cancel },
                     };
                 }
 
@@ -655,11 +637,11 @@ namespace ErrorReportLauncher
                     string cannotBe = TextOr(_cannotBe.Text, "read");
                     return new PreviewData
                     {
-                        Title = $"{program} - 应用程序错误",
-                        Body = $"\"{operate}\" 指令引用的 \"{memoryAddress}\" 内存。该内存不能为 \"{cannotBe}\"。\r\n\r\n"
-                               + "要终止程序，请单击“确定”。\r\n要调试程序，请单击“取消”。",
+                        Title = UiStrings.ApplicationErrorTitle(program),
+                        Body = UiStrings.MemoryErrorBody(operate, memoryAddress, cannotBe)
+                               + UiStrings.TerminateOrDebugInstructions,
                         Icon = "error",
-                        Buttons = new[] { "确定", "取消" },
+                        Buttons = new[] { UiStrings.Ok, UiStrings.Cancel },
                     };
                 }
 
@@ -668,11 +650,11 @@ namespace ErrorReportLauncher
                     string[] selectedButtons = PopupDefinition.ParseCustomButtons(GetCustomButtonSpec());
                     if (selectedButtons.Length == 0)
                     {
-                        selectedButtons = new[] { "确定" };
+                        selectedButtons = new[] { UiStrings.Ok };
                     }
                     return new PreviewData
                     {
-                        Title = TextOr(_customTitle.Text, "错误"),
+                        Title = TextOr(_customTitle.Text, UiStrings.Error),
                         Body = _customText.Text,
                         Icon = GetSelectedIconKey(),
                         Buttons = selectedButtons,
@@ -689,7 +671,7 @@ namespace ErrorReportLauncher
                     }
                     return new PreviewData
                     {
-                        Title = TextOr(_customTitle.Text, "错误"),
+                        Title = TextOr(_customTitle.Text, UiStrings.Error),
                         Body = _customText.Text,
                         Icon = GetSelectedIconKey(),
                         Buttons = GetMessageBoxButtonLabels(buttons),
@@ -701,20 +683,10 @@ namespace ErrorReportLauncher
             }
         }
 
-        private string GetMessageBoxButtonsSpec()
-        {
-            // 下拉框显示中文标签，写入配置/DLL 时转回标准按钮键。
-            return _messageBoxButtonsCombo.Text.Trim() switch
-            {
-                "确定|取消" => "okcancel",
-                "是|否" => "yesno",
-                "是|否|取消" => "yesnocancel",
-                "重试|取消" => "retrycancel",
-                "中止|重试|忽略" => "abortretryignore",
-                "取消|重试|继续" => "canceltrycontinue",
-                _ => "ok",
-            };
-        }
+        private static readonly string[] MessageBoxButtonSets =
+            { "ok", "okcancel", "yesno", "yesnocancel", "retrycancel", "abortretryignore", "canceltrycontinue" };
+
+        private string GetMessageBoxButtonsSpec() => MessageBoxButtonSets[Math.Max(0, _messageBoxButtonsCombo.SelectedIndex)];
 
         private static string[] GetMessageBoxButtonLabels(string spec)
         {
@@ -735,19 +707,19 @@ namespace ErrorReportLauncher
 
                 setLabel = key.ToLowerInvariant() switch
                 {
-                    "ok" => "确定",
-                    "okcancel" => "确定|取消",
-                    "yesno" => "是|否",
-                    "yesnocancel" => "是|否|取消",
-                    "retrycancel" => "重试|取消",
-                    "abortretryignore" => "中止|重试|忽略",
-                    "canceltrycontinue" => "取消|重试|继续",
+                    "ok" => UiStrings.Ok,
+                    "okcancel" => UiStrings.OkCancelButtons,
+                    "yesno" => UiStrings.YesNoButtons,
+                    "yesnocancel" => UiStrings.YesNoCancelButtons,
+                    "retrycancel" => UiStrings.RetryCancelButtons,
+                    "abortretryignore" => UiStrings.AbortRetryIgnoreButtons,
+                    "canceltrycontinue" => UiStrings.CancelTryAgainContinueButtons,
                     _ => null,
                 };
             }
 
-            string[] labels = (setLabel ?? "确定").Split('|');
-            return hasHelp ? labels.Append("帮助").ToArray() : labels;
+            string[] labels = (setLabel ?? UiStrings.Ok).Split('|');
+            return hasHelp ? labels.Append(UiStrings.Help).ToArray() : labels;
         }
 
         private string GetSelectedIconKey()
@@ -778,7 +750,7 @@ namespace ErrorReportLauncher
         {
             using var dialog = new FolderBrowserDialog
             {
-                Description = "选择日志输出文件夹",
+                Description = UiStrings.SelectPlayerLogFolder,
                 SelectedPath = Directory.Exists(_logFolder.Text) ? _logFolder.Text : string.Empty,
                 ShowNewFolderButton = true,
             };
@@ -795,7 +767,7 @@ namespace ErrorReportLauncher
             {
                 if (logFolder.Length == 0)
                 {
-                    MessageBox.Show(this, "请填写日志文件夹。", "ErrorReportMain",
+                    MessageBox.Show(this, UiStrings.LogFolderRequired, "ErrorReportMain",
                         MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return;
                 }
@@ -806,7 +778,7 @@ namespace ErrorReportLauncher
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show(this, "日志文件夹路径无效：\n" + ex.Message, "ErrorReportMain",
+                    MessageBox.Show(this, UiStrings.InvalidLogFolderPrefix + ex.Message, "ErrorReportMain",
                         MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return;
                 }
@@ -815,7 +787,7 @@ namespace ErrorReportLauncher
                 {
                     DialogResult create = MessageBox.Show(
                         this,
-                        $"日志文件夹不存在：\n{logFolder}\n\n是否创建？",
+                        UiStrings.ConfirmCreateLogFolder(logFolder),
                         "ErrorReportMain",
                         MessageBoxButtons.YesNo,
                         MessageBoxIcon.Question);
@@ -829,7 +801,7 @@ namespace ErrorReportLauncher
                     }
                     catch (Exception ex)
                     {
-                        MessageBox.Show(this, "无法创建日志文件夹：\n" + ex.Message, "ErrorReportMain",
+                        MessageBox.Show(this, UiStrings.CreateLogFolderFailedPrefix + ex.Message, "ErrorReportMain",
                             MessageBoxButtons.OK, MessageBoxIcon.Error);
                         return;
                     }
@@ -855,9 +827,9 @@ namespace ErrorReportLauncher
             {
                 MessageBox.Show(
                     this,
-                    "找不到 ErrorReportMain.dll。\n\n"
-                    + "请先构建 x64 Release 版本的 DLL，并把 DLL 放在启动器同目录，"
-                    + "或者放在项目的 x64\\Release 目录。",
+                    UiStrings.MissingDllIntro
+                    + UiStrings.DllLocationInstruction
+                    + UiStrings.AlternateDllLocation,
                     "ErrorReportMain",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error);
@@ -868,8 +840,8 @@ namespace ErrorReportLauncher
             {
                 MessageBox.Show(
                     this,
-                    "找到的 ErrorReportMain.dll 不是 x64 版本。\n\n"
-                    + "当前启动器是 x64，请使用 x64 Release 构建的 DLL。",
+                    UiStrings.WrongDllArchitectureIntro
+                    + UiStrings.UseX64DllInstruction,
                     "ErrorReportMain",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error);
@@ -878,8 +850,8 @@ namespace ErrorReportLauncher
 
             using var dialog = new SaveFileDialog
             {
-                Title = "生成播放器",
-                Filter = "可执行文件 (*.exe)|*.exe",
+                Title = UiStrings.GeneratePlayer,
+                Filter = UiStrings.ExecutableFileFilter,
                 FileName = "ErrorReportPlayer.exe",
                 DefaultExt = "exe",
                 AddExtension = true,
@@ -888,7 +860,7 @@ namespace ErrorReportLauncher
             };
             if (dialog.ShowDialog(this) != DialogResult.OK)
             {
-                _statusLabel.Text = "已取消";
+                _statusLabel.Text = UiStrings.Canceled;
                 return;
             }
 
@@ -897,11 +869,11 @@ namespace ErrorReportLauncher
                 Cursor = Cursors.WaitCursor;
                 PlayerConfig config = BuildPlayerConfig(logFolder);
                 Generator.Generate(Application.ExecutablePath, dllPath, dialog.FileName, config);
-                _statusLabel.Text = "已生成：" + dialog.FileName;
+                _statusLabel.Text = UiStrings.GeneratedFilePrefix + dialog.FileName;
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, "生成失败：\n" + ex.Message, "ErrorReportMain",
+                MessageBox.Show(this, UiStrings.GenerationFailedPrefix + ex.Message, "ErrorReportMain",
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
             finally
@@ -1063,7 +1035,6 @@ namespace ErrorReportLauncher
             {
                 Scale(new SizeF(_scale, _scale));
             }
-            _paramsTable.ColumnStyles[0].Width = S(96);
             _preview.Height = S(182);
             BuildParameterRows();
             ResumeLayout(performLayout: true);

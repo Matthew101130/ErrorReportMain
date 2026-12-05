@@ -105,7 +105,7 @@ namespace ErrorReportLauncher
                     Match link = LinkerMessage.Match(text);
                     if (link.Success)
                     {
-                        previous = new CompilerDiagnostic(DiagnosticSeverity.Error, link.Groups["message"].Value, "链接阶段");
+                        previous = new CompilerDiagnostic(DiagnosticSeverity.Error, link.Groups["message"].Value, UiStrings.LinkerStage);
                         diagnostics.Add(previous);
                         hasLinkerError = true;
                     }

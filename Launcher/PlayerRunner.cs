@@ -101,7 +101,7 @@ namespace ErrorReportLauncher
                         if (error is not null)
                         {
                             MessageBox.Show(
-                                "播放弹窗失败：\n" + error,
+                                UiStrings.ShowPopupFailedPrefix + error,
                                 "ErrorReportMain",
                                 MessageBoxButtons.OK,
                                 MessageBoxIcon.Error);
@@ -113,7 +113,7 @@ namespace ErrorReportLauncher
             catch (Exception ex)
             {
                 MessageBox.Show(
-                    "播放弹窗组失败：\n" + ex.Message,
+                    UiStrings.PlaySequenceFailedPrefix + ex.Message,
                     "ErrorReportMain",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error);
@@ -142,7 +142,7 @@ namespace ErrorReportLauncher
         {
             if (popups.Count == 0)
             {
-                throw new InvalidOperationException("弹窗组为空。");
+                throw new InvalidOperationException(UiStrings.EmptyPopupSequence);
             }
 
             for (int i = 0; i < popups.Count; i++)
@@ -150,12 +150,12 @@ namespace ErrorReportLauncher
                 PopupDefinition popup = popups[i];
                 if (!popup.Infinite && popup.RepeatCount < 1)
                 {
-                    throw new InvalidOperationException("弹窗次数必须是正整数。");
+                    throw new InvalidOperationException(UiStrings.PositiveRepeatCountRequired);
                 }
                 if (popup.Infinite && i != popups.Count - 1)
                 {
                     throw new InvalidOperationException(
-                        "无限循环弹窗必须是最后一个；它后面的弹窗永远不会执行。");
+                        UiStrings.InfinitePopupOrderError);
                 }
             }
         }
@@ -165,7 +165,7 @@ namespace ErrorReportLauncher
             string logFolder = config.UseRuntimeFolder ? AppContext.BaseDirectory : config.LogFolder;
             if (string.IsNullOrWhiteSpace(logFolder))
             {
-                throw new InvalidOperationException("日志文件夹为空。");
+                throw new InvalidOperationException(UiStrings.EmptyLogFolder);
             }
 
             Directory.CreateDirectory(logFolder);
@@ -205,7 +205,7 @@ namespace ErrorReportLauncher
                 string detail = path is null ? string.Empty : "：" + path;
                 throw new Win32Exception(
                     code,
-                    "无法加载 " + DllName + detail);
+                    UiStrings.LoadLibraryFailedPrefix + DllName + detail);
             }
         }
 
@@ -263,7 +263,7 @@ namespace ErrorReportLauncher
             IntPtr address = GetProcAddress(_module, name);
             if (address == IntPtr.Zero)
             {
-                throw new EntryPointNotFoundException("找不到 DLL 导出函数：" + name);
+                throw new EntryPointNotFoundException(UiStrings.MissingDllExportPrefix + name);
             }
             return Marshal.GetDelegateForFunctionPointer<T>(address);
         }

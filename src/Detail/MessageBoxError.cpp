@@ -3,14 +3,6 @@
 #include "ErrorReport/Detail/MessageBoxError.h"
 
 namespace errorreport::detail {
-namespace {
-
-constexpr const wchar_t* kUnknownProgram = L"未知程序";
-constexpr const wchar_t* kFallbackText = L"发生错误，但无法显示详细信息。";
-constexpr const wchar_t* kFallbackCategory = L"应用程序错误";
-
-} // namespace
-
 HWND GetErrorMessageOwner() noexcept {
     if (HWND active = ::GetActiveWindow(); active != nullptr) {
         return active;
@@ -34,9 +26,9 @@ std::wstring ToWString(const wchar_t* value, const wchar_t* fallback) {
 }
 
 std::wstring MakeErrorTitle(const wchar_t* errorProgram, const wchar_t* category) {
-    std::wstring title = ToWString(errorProgram, kUnknownProgram);
+    std::wstring title = ToWString(errorProgram, LocalizedText(L"未知程序", L"Unknown program"));
     title += L" - ";
-    title += ToWString(category, L"错误");
+    title += ToWString(category, LocalizedText(L"错误", L"Error"));
     return title;
 }
 
@@ -46,7 +38,9 @@ int ShowErrorBox(const wchar_t* errorProgram, const wchar_t* category, const std
 }
 
 int ShowFallbackErrorBox(unsigned int flags) noexcept {
-    return ::MessageBoxW(GetErrorMessageOwner(), kFallbackText, kFallbackCategory, flags);
+    return ::MessageBoxW(GetErrorMessageOwner(),
+        LocalizedText(L"发生错误，但无法显示详细信息。", L"An error occurred and its details could not be displayed."),
+        LocalizedText(L"应用程序错误", L"Application Error"), flags);
 }
 
 } // namespace errorreport::detail

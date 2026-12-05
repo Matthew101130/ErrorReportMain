@@ -33,11 +33,12 @@ namespace ErrorReportLauncher
         public event EventHandler? Changed;
         public event EventHandler? SelectionRequested;
 
-        public PopupRowControl(PopupDefinition popup, int index, float scale, int rowHeight)
+        public PopupRowControl(PopupDefinition popup, int index, float scale, int rowHeight, Font font)
         {
             Popup = popup;
             _index = index;
             _scale = scale;
+            Font = font;
             Height = rowHeight;
             Margin = new Padding(0);
             Padding = new Padding(0, S(4), 0, S(4));
@@ -58,9 +59,9 @@ namespace ErrorReportLauncher
             table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(50)));
             table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(86)));
-            table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(95)));
+            table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, LoopColumnWidth(Font, _scale)));
             table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(56)));
-            table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(56)));
+            table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, CopyColumnWidth(Font, _scale)));
             table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(64)));
             table.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
@@ -69,7 +70,7 @@ namespace ErrorReportLauncher
             _dragHandle.Dock = DockStyle.Fill;
             _dragHandle.Cursor = Cursors.SizeAll;
             _dragHandle.Margin = new Padding(0);
-            _dragHandle.AccessibleName = "拖动排序";
+            _dragHandle.AccessibleName = UiStrings.DragToReorder;
             _dragHandle.Paint += DragHandlePaint;
             _dragHandle.MouseDown += DragHandleMouseDown;
             _dragHandle.MouseUp += DragHandleMouseUp;
@@ -100,11 +101,11 @@ namespace ErrorReportLauncher
             _countBox.KeyPress += CountBoxKeyPress;
             _countBox.Leave += (_, _) => ValidateCount();
             _countBox.TextChanged += CountBoxTextChanged;
-            var countField = NewPathField(_countBox, "弹出次数");
+            var countField = NewPathField(_countBox, UiStrings.Repeats);
             countField.Margin = new Padding(S(4), S(4), S(4), S(4));
             table.Controls.Add(countField, 3, 0);
 
-            _infiniteCheck.Text = "无限循环";
+            _infiniteCheck.Text = UiStrings.LoopForever;
             _infiniteCheck.AutoSize = true;
             _infiniteCheck.Margin = new Padding(0);
             _infiniteCheck.CheckedChanged += InfiniteCheckChanged;
@@ -117,22 +118,22 @@ namespace ErrorReportLauncher
             _infiniteHost.Layout += (_, _) => CenterInfiniteCheck();
             table.Controls.Add(_infiniteHost, 4, 0);
 
-            _editButton.Text = "编辑";
+            _editButton.Text = UiStrings.Edit;
             StyleButton(_editButton, height: S(28), horizontalPadding: S(4));
             _editButton.Anchor = AnchorStyles.None;
             _editButton.Margin = new Padding(0);
             _editButton.Click += (_, _) => EditRequested?.Invoke(this, EventArgs.Empty);
             table.Controls.Add(_editButton, 5, 0);
 
-            _copyButton.Text = "复制";
-            _copyButton.AccessibleName = "复制弹窗";
+            _copyButton.Text = UiStrings.Duplicate;
+            _copyButton.AccessibleName = UiStrings.DuplicatePopup;
             StyleButton(_copyButton, height: S(28), horizontalPadding: S(4));
             _copyButton.Anchor = AnchorStyles.None;
             _copyButton.Margin = new Padding(0);
             _copyButton.Click += (_, _) => CopyRequested?.Invoke(this, EventArgs.Empty);
             table.Controls.Add(_copyButton, 6, 0);
 
-            _deleteButton.Text = "删除";
+            _deleteButton.Text = UiStrings.Delete;
             StyleButton(_deleteButton, height: S(28), horizontalPadding: S(4));
             _deleteButton.Anchor = AnchorStyles.None;
             _deleteButton.Margin = new Padding(0);
@@ -187,6 +188,12 @@ namespace ErrorReportLauncher
         {
             return Math.Max(1, (int)Math.Round(value * _scale));
         }
+
+        public static int LoopColumnWidth(Font font, float scale) =>
+            Math.Max((int)Math.Round(95 * scale), TextRenderer.MeasureText(UiStrings.LoopForever, font).Width + (int)Math.Ceiling(24 * scale));
+
+        public static int CopyColumnWidth(Font font, float scale) =>
+            Math.Max((int)Math.Round(56 * scale), TextRenderer.MeasureText(UiStrings.Duplicate, font).Width + (int)Math.Ceiling(24 * scale));
 
         protected override void OnPaint(PaintEventArgs e)
         {

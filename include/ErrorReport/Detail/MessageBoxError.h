@@ -6,6 +6,16 @@
 
 namespace errorreport::detail {
 
+inline bool IsSimplifiedChinese(LANGID language) noexcept {
+    return PRIMARYLANGID(language) == LANG_CHINESE &&
+        (SUBLANGID(language) == SUBLANG_CHINESE_SIMPLIFIED || SUBLANGID(language) == SUBLANG_CHINESE_SINGAPORE);
+}
+
+template<class Character>
+inline const Character* LocalizedText(const Character* chinese, const Character* english) noexcept {
+    return IsSimplifiedChinese(::GetUserDefaultUILanguage()) ? chinese : english;
+}
+
 // 选择错误窗口的 owner：调用线程的活动窗口；没有时只接受同进程的前台窗口。
 HWND GetErrorMessageOwner() noexcept;
 
