@@ -206,13 +206,14 @@ namespace ErrorReportLauncher
 
         private void CountBoxTextChanged(object? sender, EventArgs e)
         {
-            if (Popup.Infinite)
+            if (_updating || Popup.Infinite)
             {
                 return;
             }
-            if (int.TryParse(_countBox.Text, out int count) && count >= 1)
+            if (int.TryParse(_countBox.Text, out int count) && count >= 1 && count != Popup.RepeatCount)
             {
                 Popup.RepeatCount = count;
+                Changed?.Invoke(this, EventArgs.Empty);
             }
         }
 
@@ -230,7 +231,6 @@ namespace ErrorReportLauncher
 
             Popup.RepeatCount = count;
             _countBox.Text = count.ToString();
-            Changed?.Invoke(this, EventArgs.Empty);
         }
 
         private void DragHandlePaint(object? sender, PaintEventArgs e)

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <title>ErrorReportMain 项目文件</title>
+  <path d="M 16,4 H 36 L 53,21 V 54 Q 53,60 47,60 H 16 Q 10,60 10,54 V 10 Q 10,4 16,4 Z" fill="#6840B5"/>
+  <path d="M 36,4 L 53,21 H 40 Q 36,21 36,17 Z" fill="#DDC9FF"/>
+  <path d="M 21,31 H 42 M 21,40 H 42 M 21,49 H 33" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round"/>
+</svg>

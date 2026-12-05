@@ -8,7 +8,7 @@ using static ErrorReportLauncher.UiTheme;
 
 namespace ErrorReportLauncher
 {
-    public sealed class MainForm : Form
+    public sealed partial class MainForm : Form
     {
         private readonly List<PopupDefinition> _popups = new List<PopupDefinition>();
         private readonly List<PopupRowControl> _rows = new List<PopupRowControl>();
@@ -21,16 +21,18 @@ namespace ErrorReportLauncher
         private readonly CheckBox _useRuntimeFolder = new CheckBox();
         private readonly Button _browseButton = new Button();
         private readonly Label _statusLabel = new Label();
-        private readonly TabControl _tabs = new TabControl();
+        private readonly Action<LauncherProject?, string?> _showProjectWindow;
+        private readonly Control _modePicker;
+        private readonly Control _sequencePage;
         private readonly CppFlowPage _flowPage;
 
         private float _scale = 1F;
         private int _rowHeight = 44;
         private bool _repositioning;
 
-        public MainForm()
+        internal MainForm(Action<LauncherProject?, string?> showProjectWindow)
         {
-            Text = "ErrorReportMain 官方启动器";
+            _showProjectWindow = showProjectWindow;
             Font = new Font("Microsoft YaHei UI", 9F);
             StartPosition = FormStartPosition.CenterScreen;
             ClientSize = new Size(820, 650);
@@ -41,8 +43,15 @@ namespace ErrorReportLauncher
 
             _flowPage = new CppFlowPage(_popups,
                 () => AddPopup(editCallName: true), index => EditPopup(index, editCallName: true), DeletePopup);
+            _flowPage.ProjectChanged += (_, _) => MarkProjectChanged();
             CreateControls();
-            BuildLayout();
+            _sequencePage = BuildSequencePage();
+            _modePicker = BuildModePicker();
+            _sequencePage.Visible = _flowPage.Visible = false;
+            var workspace = new Panel { Dock = DockStyle.Fill };
+            workspace.Controls.AddRange(new[] { _sequencePage, _flowPage, _modePicker });
+            Controls.Add(workspace);
+            BuildProjectMenu();
             _popups.Add(new PopupDefinition
             {
                 Function = ReportFunction.DllMissing,
@@ -52,6 +61,7 @@ namespace ErrorReportLauncher
                 CallName = "popup1",
             });
             RefreshList();
+            UpdateProjectTitle();
         }
 
         private int S(float value)
@@ -75,6 +85,7 @@ namespace ErrorReportLauncher
             _rowsPanel.DragDrop += RowsPanelDragDrop;
 
             _logFolder.Text = GetDefaultLogFolder();
+            _logFolder.TextChanged += (_, _) => MarkProjectChanged();
             _browseButton.Text = "浏览…";
             _browseButton.AccessibleName = "选择日志文件夹";
             StyleButton(_browseButton);
@@ -90,7 +101,11 @@ namespace ErrorReportLauncher
                 _useRuntimeFolder,
                 "勾选后，生成的程序会把日志写在它自己所在的文件夹。\n"
                 + "取消勾选则日志固定写到指定的日志文件夹。");
-            _useRuntimeFolder.CheckedChanged += (_, _) => UpdateLogFolderEnabledState();
+            _useRuntimeFolder.CheckedChanged += (_, _) =>
+            {
+                UpdateLogFolderEnabledState();
+                MarkProjectChanged();
+            };
             UpdateLogFolderEnabledState();
 
             _generateButton.Text = "生成 EXE…";
@@ -98,7 +113,7 @@ namespace ErrorReportLauncher
             _generateButton.Click += (_, _) => GenerateExecutable();
         }
 
-        private void BuildLayout()
+        private Control BuildSequencePage()
         {
             var root = NewPage();
 
@@ -138,37 +153,35 @@ namespace ErrorReportLauncher
             root.Controls.Add(logPanel, 0, 1);
             root.Controls.Add(NewFooter(_statusLabel, NewButtons(_generateButton)), 0, 2);
 
-            _tabs.Dock = DockStyle.Fill;
-            _tabs.SizeMode = TabSizeMode.Fixed;
-            _tabs.ItemSize = new Size(106, 32);
-            if (!UseSystemColors)
-            {
-                _tabs.DrawMode = TabDrawMode.OwnerDrawFixed;
-                _tabs.DrawItem += DrawTab;
-            }
-            var sequence = new TabPage("顺序播放");
-            var flow = new TabPage("C++ 流程");
-            sequence.Controls.Add(root);
-            flow.Controls.Add(_flowPage);
-            _tabs.TabPages.Add(sequence);
-            _tabs.TabPages.Add(flow);
-            Controls.Add(_tabs);
+            return root;
         }
 
-        private void DrawTab(object? sender, DrawItemEventArgs e)
+        private Control BuildModePicker()
         {
-            bool selected = e.Index == _tabs.SelectedIndex;
-            using var background = new SolidBrush(selected ? SystemColors.Window : BackColor);
-            e.Graphics.FillRectangle(background, e.Bounds);
-            TextRenderer.DrawText(e.Graphics, _tabs.TabPages[e.Index].Text, Font, e.Bounds,
-                selected ? Accent : MutedInk,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
-            if (selected)
-            {
-                using var underline = new SolidBrush(Accent);
-                int thickness = S(2);
-                e.Graphics.FillRectangle(underline, e.Bounds.Left, e.Bounds.Bottom - thickness, e.Bounds.Width, thickness);
-            }
+            var page = NewPanel(1);
+            page.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+
+            var choices = NewSection(2);
+            choices.Dock = DockStyle.None;
+            choices.Anchor = AnchorStyles.None;
+            choices.AutoSize = true;
+            choices.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            choices.Padding = new Padding(20);
+            choices.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            choices.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            var header = SectionHeader("选择项目类型", string.Empty);
+            choices.Controls.Add(header, 0, 0);
+            choices.SetColumnSpan(header, 2);
+
+            var sequence = NewButton("顺序播放", () => ChooseProjectMode(ProjectMode.Sequential));
+            var cpp = NewButton("C++ 流程", () => ChooseProjectMode(ProjectMode.CppFlow));
+            sequence.Dock = cpp.Dock = DockStyle.Fill;
+            choices.Controls.Add(sequence, 0, 1);
+            choices.Controls.Add(cpp, 0, 2);
+            choices.Controls.Add(NewLabel("按列表顺序弹窗，可设置重复次数。"), 1, 1);
+            choices.Controls.Add(NewLabel("用 C++ 根据按钮结果决定下一步。"), 1, 2);
+            page.Controls.Add(choices, 0, 0);
+            return page;
         }
 
         private void BuildHeader()
@@ -242,7 +255,11 @@ namespace ErrorReportLauncher
                 row.DragDrop += RowsPanelDragDrop;
                 row.EditRequested += (_, _) => EditPopup(index);
                 row.DeleteRequested += (_, _) => DeletePopup(index);
-                row.Changed += (_, _) => UpdateStatus();
+                row.Changed += (_, _) =>
+                {
+                    UpdateStatus();
+                    MarkProjectChanged();
+                };
                 _rows.Add(row);
                 _rowsPanel.Controls.Add(row);
             }
@@ -308,6 +325,7 @@ namespace ErrorReportLauncher
                     popup.Infinite = false;
                     _popups.Add(popup);
                     RefreshList();
+                    MarkProjectChanged();
                 }
             }
             catch (Exception ex)
@@ -329,6 +347,7 @@ namespace ErrorReportLauncher
                 popup.Infinite = old.Infinite;
                 _popups[index] = popup;
                 RefreshList();
+                MarkProjectChanged();
             }
         }
 
@@ -357,6 +376,7 @@ namespace ErrorReportLauncher
             {
                 _popups.RemoveAt(index);
                 RefreshList();
+                MarkProjectChanged();
             }
         }
 
@@ -430,6 +450,7 @@ namespace ErrorReportLauncher
             target = Math.Max(0, Math.Min(target, _popups.Count));
             _popups.Insert(target, popup);
             RefreshList();
+            MarkProjectChanged();
         }
 
         private void UpdateLogFolderEnabledState()
@@ -719,7 +740,6 @@ namespace ErrorReportLauncher
             }
 
             ApplyHeaderScale();
-            _tabs.ItemSize = new Size(S(106), S(32));
             _flowPage.ApplyDpi(_scale);
             RefreshList();
 
