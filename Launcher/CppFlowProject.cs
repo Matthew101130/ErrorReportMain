@@ -222,7 +222,23 @@ namespace ErrorReportLauncher
             foreach (PopupDefinition popup in popups)
             {
                 code.AppendLine($"    if (name == \"{popup.CallName}\") {{");
-                code.AppendLine($"        const int result = {MakeCall(popup)};");
+                if (popup.Function == ReportFunction.Custom && popup.CustomIcon is string icon)
+                {
+                    byte[] image = IconFile.Parse(icon).PopupFrame.Image;
+                    code.AppendLine("        alignas(4) static const unsigned char icon[] = {");
+                    for (int offset = 0; offset < image.Length; offset += 24)
+                    {
+                        int length = Math.Min(24, image.Length - offset);
+                        code.AppendLine("            0x" + BitConverter.ToString(image, offset, length).Replace("-", ", 0x") + ",");
+                    }
+                    code.AppendLine("        };");
+                    code.AppendLine($"        const int result = CustomErrorWithIcon({WideLiteral(popup.Title)}, {WideLiteral(popup.Text)}, " +
+                        $"icon, sizeof(icon), {WideLiteral(popup.Buttons)}, {(popup.HideCloseButton != 0 ? 1 : 0)});");
+                }
+                else
+                {
+                    code.AppendLine($"        const int result = {MakeCall(popup)};");
+                }
                 string failure = popup.Function == ReportFunction.Custom ? "result == -2" : "result == -2 || result == 0";
                 code.AppendLine($"        if ({failure}) {{");
                 code.AppendLine("            throw std::runtime_error(errorreport::detail::LocalizedText(\"无法显示弹窗：\", \"Cannot show popup: \") + std::string(name));");

@@ -23,6 +23,7 @@ namespace ErrorReportLauncher
         private bool _updating;
         private bool _dragging;
         private bool _suppressCountValidation;
+        private bool _recordedCountEdit;
         private Point _dragStart;
 
         public PopupDefinition Popup { get; }
@@ -30,6 +31,7 @@ namespace ErrorReportLauncher
         public event EventHandler? EditRequested;
         public event EventHandler? CopyRequested;
         public event EventHandler? DeleteRequested;
+        public event EventHandler? Changing;
         public event EventHandler? Changed;
         public event EventHandler? SelectionRequested;
 
@@ -99,7 +101,11 @@ namespace ErrorReportLauncher
             table.Controls.Add(_summaryLabel, 2, 0);
 
             _countBox.KeyPress += CountBoxKeyPress;
-            _countBox.Leave += (_, _) => ValidateCount();
+            _countBox.Leave += (_, _) =>
+            {
+                ValidateCount();
+                _recordedCountEdit = false;
+            };
             _countBox.TextChanged += CountBoxTextChanged;
             var countField = NewPathField(_countBox, UiStrings.Repeats);
             countField.Margin = new Padding(S(4), S(4), S(4), S(4));
@@ -218,6 +224,7 @@ namespace ErrorReportLauncher
                 return;
             }
 
+            Changing?.Invoke(this, EventArgs.Empty);
             Popup.Infinite = _infiniteCheck.Checked;
             if (Popup.Infinite)
             {
@@ -252,6 +259,11 @@ namespace ErrorReportLauncher
             }
             if (int.TryParse(_countBox.Text, out int count) && count >= 1 && count != Popup.RepeatCount)
             {
+                if (!_recordedCountEdit)
+                {
+                    Changing?.Invoke(this, EventArgs.Empty);
+                    _recordedCountEdit = true;
+                }
                 Popup.RepeatCount = count;
                 Changed?.Invoke(this, EventArgs.Empty);
             }

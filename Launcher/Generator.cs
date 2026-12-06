@@ -13,7 +13,9 @@ namespace ErrorReportLauncher
             string launcherPath,
             string dllPath,
             string outputPath,
-            PlayerConfig config)
+            PlayerConfig config) => Generate(launcherPath, dllPath, outputPath, config, null);
+
+        internal static void Generate(string launcherPath, string dllPath, string outputPath, PlayerConfig config, string? executableIcon)
         {
             if (string.IsNullOrWhiteSpace(launcherPath) || !File.Exists(launcherPath))
             {
@@ -52,6 +54,7 @@ namespace ErrorReportLauncher
             try
             {
                 File.Copy(fullLauncher, staging);
+                if (executableIcon is not null) ExecutableIcon.Replace(staging, executableIcon);
                 PlayerConfig.AppendTo(staging, config);
                 if (replaceExisting && File.Exists(fullOutput))
                 {

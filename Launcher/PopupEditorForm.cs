@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using static ErrorReportLauncher.UiTheme;
 
@@ -10,6 +11,16 @@ namespace ErrorReportLauncher
 {
     public sealed class PopupEditorForm : Form
     {
+        private const uint RedrawInvalidate = 0x0001;
+        private const uint RedrawErase = 0x0004;
+        private const uint RedrawAllChildren = 0x0080;
+        private const uint RedrawUpdateNow = 0x0100;
+        private const uint RedrawFrame = 0x0400;
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool RedrawWindow(IntPtr window, IntPtr rect, IntPtr region, uint flags);
+
         private readonly ComboBox _functionCombo = new ComboBox();
         private readonly TextBox _callName = new TextBox();
         private readonly Func<string, string?>? _validateCallName;
@@ -34,6 +45,10 @@ namespace ErrorReportLauncher
         private readonly TextBox _customTitle = new TextBox();
         private readonly TextBox _customText = new TextBox();
         private readonly ComboBox _customIcon = new ComboBox();
+        private readonly Button _useSystemIcon = new Button();
+        private readonly FlowLayoutPanel _customIconActions;
+        private string? _customIconData;
+        private Bitmap? _customIconPreview;
         private readonly TextBox _customButtonSpec = new TextBox();
         private readonly ComboBox _messageBoxButtonsCombo = new ComboBox();
         private readonly CheckBox _messageBoxHelp = new CheckBox();
@@ -51,7 +66,9 @@ namespace ErrorReportLauncher
         private readonly Button _cancelButton = new Button();
 
         private bool _suspendPreview;
-        private bool _fitContent;
+        private bool _layoutReady;
+        private bool _parameterRowsPending;
+        private ReportFunction? _displayedFunction;
         private float _scale = 1F;
 
         public PopupDefinition? Result { get; private set; }
@@ -79,6 +96,10 @@ namespace ErrorReportLauncher
             AutoScaleMode = AutoScaleMode.None;
 
             _footer = NewButtons(_okButton, _cancelButton);
+            _useSystemIcon.Text = UiStrings.UseSystemPopupIcon;
+            StyleButton(_useSystemIcon);
+            _useSystemIcon.Click += (_, _) => SetCustomIcon(null);
+            _customIconActions = NewButtons(NewButton(UiStrings.ChooseIco, ChooseCustomIcon), _useSystemIcon);
             CreateControls();
             BuildLayout();
 
@@ -103,10 +124,8 @@ namespace ErrorReportLauncher
                 _functionCombo.Items.Add(option);
             }
             _functionCombo.DropDownStyle = ComboBoxStyle.DropDownList;
-            _functionCombo.SelectedIndexChanged += (_, _) =>
-            {
-                BuildParameterRows();
-            };
+            _functionCombo.SelectedIndexChanged += (_, _) => QueueParameterRows();
+            _functionCombo.DropDownClosed += (_, _) => QueueParameterRows();
 
             _preview.Dock = DockStyle.Top;
             _preview.Height = 182;
@@ -324,6 +343,7 @@ namespace ErrorReportLauncher
             _customTitle.Text = definition.Title;
             _customText.Text = definition.Text;
             _customIcon.SelectedIndex = IconIndex(definition.Icon);
+            SetCustomIcon(definition.CustomIcon);
             _hideClose.Checked = definition.HideCloseButton != 0;
 
             SetMessageBoxButtons(definition.Buttons);
@@ -332,11 +352,11 @@ namespace ErrorReportLauncher
                 == GetCheckedButtonSpec() ? string.Empty : definition.Buttons;
 
             BuildParameterRows();
-            UpdatePreview();
         }
 
         private void ConfirmEdit()
         {
+            ApplySelectedPopupType();
             PopupDefinition definition = BuildDefinition();
             if (_validateCallName?.Invoke(definition.CallName) is string nameError)
             {
@@ -382,6 +402,7 @@ namespace ErrorReportLauncher
             switch (option.Kind)
             {
                 case ReportFunction.Custom:
+                    definition.CustomIcon = _customIconData;
                     definition.Buttons = GetCustomButtonSpec();
                     definition.HideCloseButton = _hideClose.Checked ? 1 : 0;
                     break;
@@ -450,7 +471,52 @@ namespace ErrorReportLauncher
             };
         }
 
-        private void BuildParameterRows()
+        private void QueueParameterRows()
+        {
+            if (!_layoutReady || _parameterRowsPending || !IsHandleCreated) return;
+
+            _parameterRowsPending = true;
+            // Let the native combo box finish processing its selection and closing its dropdown.
+            BeginInvoke((MethodInvoker)(() =>
+            {
+                _parameterRowsPending = false;
+                ApplySelectedPopupType();
+            }));
+        }
+
+        private void ApplySelectedPopupType()
+        {
+            if (Disposing || IsDisposed || _functionCombo.DroppedDown ||
+                _functionCombo.SelectedItem is not FunctionOption option || option.Kind == _displayedFunction) return;
+
+            BuildParameterRows(keepTypeRows: true);
+            FitWindowToContent();
+            RedrawDialog();
+        }
+
+        private void ClearParameterRows(int firstRow)
+        {
+            for (int index = _paramsTable.Controls.Count - 1; index >= 0; index--)
+            {
+                Control control = _paramsTable.Controls[index];
+                if (_paramsTable.GetRow(control) < firstRow) continue;
+
+                _paramsTable.Controls.RemoveAt(index);
+                if (_generatedControls.Remove(control))
+                {
+                    // Keep the input controls for the next time this popup type is selected.
+                    control.Controls.Clear();
+                    control.Dispose();
+                }
+            }
+            while (_paramsTable.RowStyles.Count > firstRow)
+            {
+                _paramsTable.RowStyles.RemoveAt(_paramsTable.RowStyles.Count - 1);
+            }
+            _paramsTable.RowCount = firstRow;
+        }
+
+        private void BuildParameterRows(bool keepTypeRows = false)
         {
             if (_functionCombo.SelectedItem is not FunctionOption option)
             {
@@ -459,20 +525,15 @@ namespace ErrorReportLauncher
 
             _suspendPreview = true;
             _paramsTable.SuspendLayout();
-            foreach (Control generated in _generatedControls)
+            int firstRow = keepTypeRows ? (_validateCallName is null ? 1 : 2) : 0;
+            ClearParameterRows(firstRow);
+            if (!keepTypeRows)
             {
-                // Keep the input controls for the next time this popup type is selected.
-                generated.Controls.Clear();
-                generated.Dispose();
-            }
-            _generatedControls.Clear();
-            _paramsTable.Controls.Clear();
-            _paramsTable.RowStyles.Clear();
-            _paramsTable.RowCount = 0;
-            AddRow(UiStrings.PopupType, _functionCombo);
-            if (_validateCallName is not null)
-            {
-                AddRow(UiStrings.CallName, _callName);
+                AddRow(UiStrings.PopupType, _functionCombo);
+                if (_validateCallName is not null)
+                {
+                    AddRow(UiStrings.CallName, _callName);
+                }
             }
 
             switch (option.Kind)
@@ -510,6 +571,7 @@ namespace ErrorReportLauncher
                     AddRow(UiStrings.Title, _customTitle);
                     AddRow(UiStrings.Message, _customText, 74);
                     AddRow(UiStrings.Icon, _customIcon);
+                    AddRow(UiStrings.CustomPopupIcon, _customIconActions, height: null);
                     AddRow(UiStrings.Buttons, _buttonsPanel, height: null);
                     AddRow(UiStrings.CustomButtons, _customButtonSpec);
                     AddRow(UiStrings.Options, _hideClose);
@@ -527,11 +589,9 @@ namespace ErrorReportLauncher
             _paramsTable.ResumeLayout(performLayout: true);
             _content.PerformLayout();
             _suspendPreview = false;
+            _displayedFunction = option.Kind;
+            UpdateIconActions();
             UpdatePreview();
-            if (_fitContent)
-            {
-                FitWindowToContent();
-            }
         }
 
         private int S(int value) => (int)Math.Round(value * _scale);
@@ -590,6 +650,27 @@ namespace ErrorReportLauncher
                 return;
             }
             _preview.Data = BuildPreviewData();
+        }
+
+        private void ChooseCustomIcon()
+        {
+            if (IconFile.Choose(this) is string icon) SetCustomIcon(icon);
+        }
+
+        private void SetCustomIcon(string? icon)
+        {
+            Bitmap? preview = icon is null ? null : IconFile.CreatePreview(icon);
+            _customIconPreview?.Dispose();
+            _customIconPreview = preview;
+            _customIconData = icon;
+            UpdateIconActions();
+            UpdatePreview();
+        }
+
+        private void UpdateIconActions()
+        {
+            _useSystemIcon.Enabled = _customIconData is not null;
+            _customIcon.Enabled = _displayedFunction != ReportFunction.Custom || _customIconData is null;
         }
 
         private PreviewData BuildPreviewData()
@@ -657,6 +738,7 @@ namespace ErrorReportLauncher
                         Title = TextOr(_customTitle.Text, UiStrings.Error),
                         Body = _customText.Text,
                         Icon = GetSelectedIconKey(),
+                        CustomIcon = _customIconPreview,
                         Buttons = selectedButtons,
                         HideClose = _hideClose.Checked,
                     };
@@ -914,6 +996,7 @@ namespace ErrorReportLauncher
                     config.Title = _customTitle.Text;
                     config.Text = _customText.Text;
                     config.Icon = GetSelectedIconKey();
+                    config.CustomIcon = _customIconData;
                     config.Buttons = GetCustomButtonSpec();
                     config.HideCloseButton = _hideClose.Checked ? 1 : 0;
                     break;
@@ -1048,9 +1131,25 @@ namespace ErrorReportLauncher
                 _browseIcon = icon;
             }
 
-            _fitContent = true;
+            _layoutReady = true;
             FitWindowToContent();
             CenterToParent();
+        }
+
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            RedrawDialog();
+        }
+
+        private void RedrawDialog()
+        {
+            if (IsHandleCreated && Visible)
+            {
+                // Clear the previous layout, including pixels copied when native controls moved.
+                RedrawWindow(Handle, IntPtr.Zero, IntPtr.Zero,
+                    RedrawInvalidate | RedrawErase | RedrawFrame | RedrawAllChildren | RedrawUpdateNow);
+            }
         }
 
         private void FitWindowToContent()
@@ -1075,6 +1174,7 @@ namespace ErrorReportLauncher
         {
             if (disposing)
             {
+                _customIconPreview?.Dispose();
                 _browseIcon.Dispose();
             }
             base.Dispose(disposing);

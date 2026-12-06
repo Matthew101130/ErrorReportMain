@@ -27,6 +27,7 @@ namespace ErrorReportLauncher
         [DataMember(IsRequired = true)] public string LogFolder { get; set; } = string.Empty;
         [DataMember(IsRequired = true)] public bool UseRuntimeFolder { get; set; }
         [DataMember] public ProjectMode Mode { get; set; }
+        [DataMember(EmitDefaultValue = false)] public string? ExecutableIcon { get; set; }
         [DataMember(Name = "CppFlowSelected", EmitDefaultValue = false)] private bool? LegacyCppFlowSelected { get; set; }
 
         [DataMember(EmitDefaultValue = false)] private bool HasFlowFile { get; set; }
@@ -94,6 +95,11 @@ namespace ErrorReportLauncher
                 project.FlowCode = project.LegacyCode;
                 project.FlowSourcePath = project.LegacySource;
                 project.FlowPackage = project.LegacyPackage;
+            }
+            if (project.ExecutableIcon is string executableIcon) IconFile.Parse(executableIcon);
+            foreach (string icon in project.Popups.Select(popup => popup.CustomIcon).OfType<string>().Distinct())
+            {
+                using var preview = IconFile.CreatePreview(icon);
             }
             project._savedSettings = settings;
             return project;

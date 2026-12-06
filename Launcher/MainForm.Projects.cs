@@ -132,13 +132,23 @@ namespace ErrorReportLauncher
                 return;
             }
             _projectMode = mode;
-            _modePicker.Visible = false;
-            _sequencePage.Visible = mode == ProjectMode.Sequential;
-            _flowPage.Visible = mode == ProjectMode.CppFlow;
+            Control activePage = mode == ProjectMode.Sequential ? _sequencePage : _flowPage;
+            _workspace.SuspendLayout();
+            try
+            {
+                _modePicker.Hide();
+                activePage.BringToFront();
+                activePage.Show();
+            }
+            finally
+            {
+                _workspace.ResumeLayout(performLayout: true);
+            }
             _saveProjectItem.Enabled = _saveProjectAsItem.Enabled = true;
             _saveAndExitItem.Enabled = !_flowPage.IsCompiling;
             ConfigureWorkflowMenus(mode);
             UpdateProjectTitle();
+            QueueWorkspaceRedraw();
         }
 
         internal void ApplyProject(LauncherProject project, string path)
@@ -147,7 +157,10 @@ namespace ErrorReportLauncher
             try
             {
                 _popups.Clear();
-                _popups.AddRange(project.Popups);
+                _popups.AddRange(project.Popups.Select(popup => popup.Clone()));
+                _popupUndo.Clear();
+                _popupRedo.Clear();
+                _executableIcon = project.ExecutableIcon;
                 _logFolder.Text = project.LogFolder;
                 _useRuntimeFolder.Checked = project.UseRuntimeFolder;
                 RefreshList(0);
@@ -201,6 +214,7 @@ namespace ErrorReportLauncher
                     LogFolder = _logFolder.Text,
                     UseRuntimeFolder = _useRuntimeFolder.Checked,
                     Mode = mode,
+                    ExecutableIcon = _executableIcon,
                 };
                 _flowPage.CaptureProject(project, createFolder);
                 if (createFolder)

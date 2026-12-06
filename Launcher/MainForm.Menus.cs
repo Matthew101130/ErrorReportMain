@@ -16,6 +16,7 @@ namespace ErrorReportLauncher
         private readonly ToolStripMenuItem _editMenu = new ToolStripMenuItem(UiStrings.EditMenu) { Enabled = false };
         private readonly ToolStripMenuItem _generateMenu = new ToolStripMenuItem(UiStrings.GenerateMenu) { Enabled = false };
         private Action? _updatePopupMenuActions;
+        private string? _executableIcon;
 
         private void ConfigureWorkflowMenus(ProjectMode mode)
         {
@@ -38,13 +39,19 @@ namespace ErrorReportLauncher
             var copy = new ToolStripMenuItem(UiStrings.DuplicatePopup, null, (_, _) => ForSelected(CopyPopup),
                 Keys.Control | Keys.Shift | Keys.D);
             var delete = new ToolStripMenuItem(UiStrings.DeletePopupMenuItem, null, (_, _) => ForSelected(DeletePopup));
-            _editMenu.DropDownItems.AddRange(new ToolStripItem[] { add, edit, copy, delete });
+            var undoList = new ToolStripMenuItem(UiStrings.UndoPopupList, null, (_, _) => RestorePopupList(redo: false))
+                { ShortcutKeyDisplayString = "Ctrl+Z" };
+            var redoList = new ToolStripMenuItem(UiStrings.RedoPopupList, null, (_, _) => RestorePopupList(redo: true))
+                { ShortcutKeyDisplayString = "Ctrl+Y" };
+            _editMenu.DropDownItems.AddRange(new ToolStripItem[] { add, edit, copy, delete, new ToolStripSeparator(), undoList, redoList });
 
             void UpdatePopupActions()
             {
                 int index = SelectedIndex();
                 add.Enabled = CanEdit();
                 edit.Enabled = copy.Enabled = delete.Enabled = add.Enabled && index >= 0 && index < _popups.Count;
+                undoList.Enabled = CanEdit() && _popupUndo.Count > 0;
+                redoList.Enabled = CanEdit() && _popupRedo.Count > 0;
             }
 
             _updatePopupMenuActions = UpdatePopupActions;
@@ -62,7 +69,31 @@ namespace ErrorReportLauncher
             {
                 _generateMenu.DropDownItems.Add(MenuItemForButton(_generateButton, generateShortcut));
             }
+            _generateMenu.DropDownItems.Add(new ToolStripSeparator());
+            _generateMenu.DropDownItems.Add(CreateExecutableIconMenu());
             _editMenu.Enabled = _generateMenu.Enabled = true;
+        }
+
+        private ToolStripMenuItem CreateExecutableIconMenu()
+        {
+            var menu = new ToolStripMenuItem(UiStrings.ExecutableIcon);
+            var choose = new ToolStripMenuItem(UiStrings.ChooseIco, null, (_, _) =>
+            {
+                if (IconFile.Choose(this) is string icon && icon != _executableIcon)
+                {
+                    _executableIcon = icon;
+                    MarkProjectChanged();
+                }
+            });
+            var reset = new ToolStripMenuItem(UiStrings.ResetExecutableIcon, null, (_, _) =>
+            {
+                _executableIcon = null;
+                MarkProjectChanged();
+            });
+            menu.DropDownItems.AddRange(new[] { choose, reset });
+            menu.DropDownOpening += (_, _) => reset.Enabled = _executableIcon is not null;
+            _flowPage.CompilingChanged += (_, _) => menu.Enabled = !_flowPage.IsCompiling;
+            return menu;
         }
 
         private ToolStripMenuItem CreateLanguageMenu()
@@ -177,7 +208,8 @@ namespace ErrorReportLauncher
             details.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             details.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             AddDetail(UiStrings.BuildVersion, LauncherVersion());
-            AddDetail(UiStrings.Maintainers, "Matthew101130、AzureF-0131");
+            Label maintainers = AddDetail(UiStrings.Maintainers, "Matthew101130、AzureF-0131");
+            PelicanEasterEgg.Attach(maintainers, () => PelicanEasterEgg.Open(dialog));
             AddDetail(UiStrings.License, "MIT");
             AddDetail(UiStrings.Runtime, "Windows x64 · .NET Framework 4.8");
             card.Controls.Add(details, 0, 2);
@@ -204,7 +236,7 @@ namespace ErrorReportLauncher
             dialog.CancelButton = close;
             return dialog;
 
-            void AddDetail(string title, string text)
+            Label AddDetail(string title, string text)
             {
                 int row = details.RowStyles.Count;
                 details.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -216,6 +248,7 @@ namespace ErrorReportLauncher
                 value.MaximumSize = new Size(Pixels(338), 0);
                 details.Controls.Add(caption, 0, row);
                 details.Controls.Add(value, 1, row);
+                return value;
             }
         }
 

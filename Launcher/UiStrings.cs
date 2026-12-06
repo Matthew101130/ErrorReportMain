@@ -4,6 +4,19 @@ namespace ErrorReportLauncher
 {
     internal static class UiStrings
     {
+        public static string UndoPopupList => UiLanguage.Choose("撤销弹窗列表操作", "Undo Popup List Change");
+        public static string RedoPopupList => UiLanguage.Choose("重做弹窗列表操作", "Redo Popup List Change");
+        public static string CustomPopupIcon => UiLanguage.Choose("自定义弹窗图标", "Custom popup icon");
+        public static string ChooseIco => UiLanguage.Choose("选择 ICO 图标…", "Choose ICO Icon…");
+        public static string IcoFilter => UiLanguage.Choose("图标文件 (*.ico)|*.ico", "Icon files (*.ico)|*.ico");
+        public static string InvalidIco => UiLanguage.Choose("无法读取图标。请选择有效且不超过 2 MB 的 .ico 文件。",
+            "Could not read the icon. Choose a valid .ico file no larger than 2 MB.");
+        public static string UseSystemPopupIcon => UiLanguage.Choose("使用系统图标", "Use System Icon");
+        public static string ExecutableIcon => UiLanguage.Choose("导出的 EXE 图标", "Exported EXE Icon");
+        public static string ResetExecutableIcon => UiLanguage.Choose("恢复默认图标", "Restore Default Icon");
+        public static string ExecutableIconUpdateFailed => UiLanguage.Choose("无法写入 EXE 图标。", "Could not write the EXE icon.");
+        public static string CustomPopupIconNeedsDll => UiLanguage.Choose("自定义弹窗图标需要新版 ErrorReportMain.dll。",
+            "Custom popup icons require an updated ErrorReportMain.dll.");
         public static string LanguageMenu => UiLanguage.Choose("语言(&L)", "&Language");
         public static string LanguageTitle => UiLanguage.Choose("界面语言", "Display Language");
         public static string FollowSystemLanguage => UiLanguage.Choose("跟随系统", "Use System Language");
@@ -14,6 +27,38 @@ namespace ErrorReportLauncher
         public static string LanguageSaveFailed => UiLanguage.Choose(
             "无法保存语言设置。", "Could not save the language preference.");
         public static string SampleAccessViolation => UiLanguage.Choose("访问冲突", "Access violation");
+        public static string OpenEasterEggFailed => UiLanguage.Choose("无法打开彩蛋页面。", "Could not open the Easter egg page.");
+
+        public static string DebugFlow => UiLanguage.Choose("调试流程…", "Debug Flow…");
+        public static string DebugTitle => UiLanguage.Choose("C++ 流程调试", "C++ Flow Debugger");
+        public static string BuildingDebugPlayer => UiLanguage.Choose("正在构建调试程序…", "Building the debug player…");
+        public static string DebugBuildFailed => UiLanguage.Choose("无法启动调试", "Could Not Start Debugging");
+        public static string GdbNotFound => UiLanguage.Choose("找不到 gdb.exe", "gdb.exe Not Found");
+        public static string GdbRequiredHelp => UiLanguage.Choose(
+            "请使用包含 gdb.exe 的 MinGW-w64 工具链，且 gdb.exe 应与当前 g++.exe 位于同一目录。",
+            "Select a MinGW-w64 toolchain that includes gdb.exe in the same folder as g++.exe.");
+        public static string GdbStartFailed => UiLanguage.Choose("无法启动 GDB。", "Could not start GDB.");
+        public static string GdbClosed => UiLanguage.Choose("GDB 已退出。", "GDB exited.");
+        public static string GdbCommandFailed => UiLanguage.Choose("GDB 无法执行命令。", "GDB could not execute the command.");
+        public static string GdbCommandTimeout => UiLanguage.Choose("GDB 没有及时响应。", "GDB did not respond in time.");
+        public static string GdbStopTimeout => UiLanguage.Choose("GDB 未能及时退出。", "GDB did not exit in time.");
+        public static string DebugStarting => UiLanguage.Choose("正在启动 GDB 并等待 RunFlow()…", "Starting GDB and waiting for RunFlow()…");
+        public static string DebugRunning => UiLanguage.Choose("正在运行。若弹窗正在等待，关闭或选择按钮后才会继续。",
+            "Running. If a popup is waiting, close it or choose a button to continue.");
+        public static string DebugAt(string file, int line) => string.Format(CultureInfo.CurrentCulture,
+            UiLanguage.Choose("暂停于 {0} 第 {1} 行", "Paused at {0}, line {1}"), file, line);
+        public static string DebugNoLine => UiLanguage.Choose("已暂停，当前位置没有可用的源码行。", "Paused. No source line is available here.");
+        public static string DebugSourceUnavailable => UiLanguage.Choose("当前位置的源码不在调试构建中。", "Source for this location is outside the debug build.");
+        public static string DebugFlowCompleted => UiLanguage.Choose("流程执行完毕。", "Flow completed.");
+        public static string DebugExited => UiLanguage.Choose("被调试的程序已退出。", "The debugged program has exited.");
+        public static string DebugEnded => UiLanguage.Choose("调试会话已结束。", "Debugging session ended.");
+        public static string DebugFailed => UiLanguage.Choose("调试失败", "Debugging Failed");
+        public static string DebugStopping => UiLanguage.Choose("正在停止调试…", "Stopping the debugger…");
+        public static string DebugContinue => UiLanguage.Choose("继续 (F5)", "Continue (F5)");
+        public static string DebugStepOver => UiLanguage.Choose("下一步 (F10)", "Step Over (F10)");
+        public static string DebugStepInto => UiLanguage.Choose("步入 (F11)", "Step Into (F11)");
+        public static string DebugStepOut => UiLanguage.Choose("步出 (Shift+F11)", "Step Out (Shift+F11)");
+        public static string DebugStop => UiLanguage.Choose("停止 (Shift+F5)", "Stop (Shift+F5)");
 
         public static string LinkerStage =>
             UiLanguage.Choose("链接阶段", "Linker");

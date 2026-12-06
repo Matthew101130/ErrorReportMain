@@ -65,6 +65,7 @@ namespace ErrorReportLauncher
         private bool _composing;
 
         public event EventHandler? ViewportChanged;
+        public bool HighlightEnabled { get; set; } = true;
         public int LineHeight { get; private set; }
         public int LineCount => IsHandleCreated ? GetLineFromCharIndex(TextLength) + 1 : 1;
         public int FirstVisibleLine => IsHandleCreated
@@ -160,7 +161,7 @@ namespace ErrorReportLauncher
         public void HighlightSyntax()
         {
             _highlightTimer.Stop();
-            if (_composing || _formatting || TextLength == 0)
+            if (!IsHandleCreated || !HighlightEnabled || _composing || _formatting || TextLength == 0)
             {
                 return;
             }
@@ -382,7 +383,7 @@ namespace ErrorReportLauncher
         private void ScheduleHighlight()
         {
             _highlightTimer.Stop();
-            if (!_composing)
+            if (IsHandleCreated && !_composing)
             {
                 _highlightTimer.Start();
             }
