@@ -26,6 +26,8 @@ struct CustomErrorState {
     std::wstring text;
     std::vector<std::wstring> buttons;
     IconKind iconKind = IconKind::None;
+    const unsigned char* iconImage = nullptr;
+    unsigned int iconImageSize = 0;
     HICON icon = nullptr;
     bool iconOwned = false;
     HFONT font = nullptr;
@@ -386,7 +388,15 @@ bool InitializeDialogImpl(HWND hDlg, CustomErrorState* state) {
     ::ReleaseDC(hDlg, dc);
 
     bool iconOwned = false;
-    const HICON icon = LoadModernOrSystemIcon(state->iconKind, iconSize, iconSize, iconOwned);
+    HICON icon;
+    if (state->iconImage != nullptr) {
+        icon = ::CreateIconFromResourceEx(const_cast<PBYTE>(state->iconImage), state->iconImageSize,
+            TRUE, 0x00030000, iconSize, iconSize, LR_DEFAULTCOLOR);
+        if (icon == nullptr) return false;
+        iconOwned = true;
+    } else {
+        icon = LoadModernOrSystemIcon(state->iconKind, iconSize, iconSize, iconOwned);
+    }
     state->icon = icon;
     state->iconOwned = iconOwned;
     const int iconWidth = icon != nullptr ? iconSize : 0;
@@ -616,13 +626,8 @@ INT_PTR CALLBACK CustomErrorDialogProc(HWND hDlg, UINT message, WPARAM wParam, L
     return FALSE;
 }
 
-} // namespace
-
-int CustomError(const wchar_t* Title,
-                 const wchar_t* Text,
-                 const wchar_t* Icon,
-                 const wchar_t* Buttons,
-                 int HideCloseButton) {
+int ShowCustomError(const wchar_t* Title, const wchar_t* Text, const wchar_t* Icon,
+    const unsigned char* IconImage, unsigned int IconSize, const wchar_t* Buttons, int HideCloseButton) {
     try {
         CustomErrorState state;
         state.text = (Text != nullptr) ? Text : L"";
@@ -631,6 +636,8 @@ int CustomError(const wchar_t* Title,
             return -2;
         }
         state.iconKind = ParseIconKind(Icon);
+        state.iconImage = IconImage;
+        state.iconImageSize = IconSize;
         state.hideClose = (HideCloseButton != 0);
 
         const std::wstring title = errorreport::detail::ToWString(Title, errorreport::detail::LocalizedText(L"错误", L"Error"));
@@ -663,4 +670,17 @@ int CustomError(const wchar_t* Title,
     } catch (...) {
         return -2;
     }
+}
+
+} // namespace
+
+int CustomError(const wchar_t* Title, const wchar_t* Text, const wchar_t* Icon,
+    const wchar_t* Buttons, int HideCloseButton) {
+    return ShowCustomError(Title, Text, Icon, nullptr, 0, Buttons, HideCloseButton);
+}
+
+int CustomErrorWithIcon(const wchar_t* Title, const wchar_t* Text, const unsigned char* IconImage,
+    unsigned int IconSize, const wchar_t* Buttons, int HideCloseButton) {
+    if (IconImage == nullptr || IconSize == 0) return -2;
+    return ShowCustomError(Title, Text, nullptr, IconImage, IconSize, Buttons, HideCloseButton);
 }

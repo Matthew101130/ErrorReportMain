@@ -11,6 +11,7 @@ namespace ErrorReportLauncher
         public string Title { get; set; } = string.Empty;
         public string Body { get; set; } = string.Empty;
         public string Icon { get; set; } = "none";
+        public Bitmap? CustomIcon { get; set; }
         public string[] Buttons { get; set; } = Array.Empty<string>();
         public bool HideClose { get; set; }
     }
@@ -94,8 +95,9 @@ namespace ErrorReportLauncher
 
             int contentLeft = window.X + S(16);
             int contentTop = titleBar.Bottom + S(14);
-            using (Bitmap? icon = CreateModernIcon(_data.Icon, S(32)))
+            using (Bitmap? systemIcon = _data.CustomIcon is null ? CreateModernIcon(_data.Icon, S(32)) : null)
             {
+                Bitmap? icon = _data.CustomIcon ?? systemIcon;
                 if (icon is not null)
                 {
                     graphics.DrawImage(icon, contentLeft, contentTop, S(32), S(32));

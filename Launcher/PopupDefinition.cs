@@ -20,6 +20,7 @@ namespace ErrorReportLauncher
         public string Title { get; set; } = string.Empty;
         public string Text { get; set; } = string.Empty;
         public string Icon { get; set; } = "none";
+        public string? CustomIcon { get; set; }
         public string Buttons { get; set; } = string.Empty;
         public int HideCloseButton { get; set; }
 
@@ -52,6 +53,7 @@ namespace ErrorReportLauncher
                 Title = Title,
                 Text = Text,
                 Icon = Icon,
+                CustomIcon = CustomIcon,
                 Buttons = Buttons,
                 HideCloseButton = HideCloseButton,
                 CallName = CallName,

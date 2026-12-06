@@ -53,32 +53,54 @@ namespace ErrorReportLauncher
 
         public static TableLayoutPanel NewSection(int columns = 1)
         {
-            var section = NewPanel(columns);
-            section.BackColor = SystemColors.Window;
-            section.Padding = new Padding(12);
-            section.Paint += (sender, e) =>
+            var section = new SectionPanel
             {
-                var control = (Control)sender!;
-                using var pen = new Pen(Line);
-                e.Graphics.DrawRectangle(pen, 0, 0, control.ClientSize.Width - 1, control.ClientSize.Height - 1);
+                Dock = DockStyle.Fill, ColumnCount = columns, BackColor = SystemColors.Window, Padding = new Padding(12),
             };
+            if (columns == 1)
+            {
+                section.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            }
             return section;
         }
 
         public static Control SectionHeader(string title, string detail)
         {
+            var label = NewLabel(title);
+            label.Font = new Font("Microsoft YaHei UI", 10F, FontStyle.Bold);
+            if (detail.Length == 0)
+            {
+                label.Margin = new Padding(6, 3, 6, 11);
+                return label;
+            }
+
             var header = NewPanel(2);
             header.AutoSize = true;
             header.Margin = new Padding(3, 0, 3, 8);
             header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            var label = NewLabel(title);
-            label.Font = new Font("Microsoft YaHei UI", 10F, FontStyle.Bold);
             var note = NewLabel(detail);
             note.ForeColor = MutedInk;
             header.Controls.Add(label, 0, 0);
             header.Controls.Add(note, 1, 0);
             return header;
+        }
+
+        private sealed class SectionPanel : TableLayoutPanel
+        {
+            public SectionPanel()
+            {
+                ResizeRedraw = true;
+                DoubleBuffered = true;
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                base.OnPaint(e);
+                if (ClientSize.Width <= 0 || ClientSize.Height <= 0) return;
+                using var pen = new Pen(Line);
+                e.Graphics.DrawRectangle(pen, 0, 0, ClientSize.Width - 1, ClientSize.Height - 1);
+            }
         }
 
         public static Label NewLabel(string text) =>

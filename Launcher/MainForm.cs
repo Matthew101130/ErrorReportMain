@@ -21,6 +21,7 @@ namespace ErrorReportLauncher
         private readonly CheckBox _useRuntimeFolder = new CheckBox();
         private readonly Button _browseButton = new Button();
         private readonly Label _statusLabel = new Label();
+        private readonly Panel _workspace = new Panel { Dock = DockStyle.Fill };
         private readonly Action<LauncherProject?, string?> _showProjectWindow;
         private readonly Control _modePicker;
         private readonly Control _sequencePage;
@@ -30,6 +31,7 @@ namespace ErrorReportLauncher
         private int _rowHeight = 44;
         private int _selectedSequenceIndex = -1;
         private bool _repositioning;
+        private bool _workspaceRedrawPending;
 
         internal MainForm(Action<LauncherProject?, string?> showProjectWindow)
         {
@@ -43,16 +45,26 @@ namespace ErrorReportLauncher
             AutoScaleMode = AutoScaleMode.None;
 
             _flowPage = new CppFlowPage(_popups,
-                () => AddPopup(editCallName: true), index => EditPopup(index, editCallName: true), CopyPopup, DeletePopup);
+                () => AddPopup(editCallName: true), index => EditPopup(index, editCallName: true), CopyPopup, DeletePopup,
+                () => _executableIcon);
             _flowPage.ProjectChanged += (_, _) => MarkProjectChanged();
             CreateControls();
             _sequencePage = BuildSequencePage();
             _modePicker = BuildModePicker();
             _sequencePage.Visible = _flowPage.Visible = false;
-            var workspace = new Panel { Dock = DockStyle.Fill };
-            workspace.Controls.AddRange(new[] { _sequencePage, _flowPage, _modePicker });
-            Controls.Add(workspace);
+            _workspace.Controls.AddRange(new[] { _sequencePage, _flowPage, _modePicker });
+            Controls.Add(_workspace);
             BuildMenuBar();
+            Shown += (_, _) => QueueWorkspaceRedraw();
+            Activated += (_, _) => QueueWorkspaceRedraw();
+            ResizeEnd += (_, _) => QueueWorkspaceRedraw();
+            FormWindowState previousState = WindowState;
+            Resize += (_, _) =>
+            {
+                if (previousState == WindowState) return;
+                previousState = WindowState;
+                QueueWorkspaceRedraw();
+            };
             _popups.Add(new PopupDefinition
             {
                 Function = ReportFunction.DllMissing,
@@ -260,6 +272,7 @@ namespace ErrorReportLauncher
                 row.EditRequested += (_, _) => EditPopup(index);
                 row.CopyRequested += (_, _) => CopyPopup(index);
                 row.DeleteRequested += (_, _) => DeletePopup(index);
+                row.Changing += (_, _) => RecordPopupChange();
                 row.SelectionRequested += (_, _) => SelectSequenceRow(index);
                 row.Changed += (_, _) =>
                 {
@@ -280,6 +293,23 @@ namespace ErrorReportLauncher
             UpdateStatus();
             _flowPage.RefreshPopups(preferredIndex);
             _updatePopupMenuActions?.Invoke();
+            QueueWorkspaceRedraw();
+        }
+
+        private void QueueWorkspaceRedraw()
+        {
+            if (_workspaceRedrawPending || !IsHandleCreated || !Visible || WindowState == FormWindowState.Minimized) return;
+
+            _workspaceRedrawPending = true;
+            // Repaint once the page's visibility and layout changes have completed.
+            BeginInvoke((MethodInvoker)(() =>
+            {
+                _workspaceRedrawPending = false;
+                if (!IsDisposed && Visible && WindowState != FormWindowState.Minimized)
+                {
+                    _workspace.Refresh();
+                }
+            }));
         }
 
         private void SelectSequenceRow(int index)
@@ -312,10 +342,11 @@ namespace ErrorReportLauncher
                 bool needScroll = count * _rowHeight > _rowsPanel.ClientSize.Height;
                 int scrollbarWidth = needScroll ? SystemInformation.VerticalScrollBarWidth : 0;
                 int width = Math.Max(0, _rowsPanel.Width - scrollbarWidth);
-                var headerMargin = new Padding(0, 0, scrollbarWidth, 0);
-                if (_header.Margin != headerMargin)
+                // Leave room for the scrollbar inside the header so its background spans the list.
+                var headerPadding = new Padding(0, 0, scrollbarWidth, 0);
+                if (_header.Padding != headerPadding)
                 {
-                    _header.Margin = headerMargin;
+                    _header.Padding = headerPadding;
                 }
 
                 int y = _rowsPanel.AutoScrollPosition.Y;
@@ -345,6 +376,7 @@ namespace ErrorReportLauncher
                     PopupDefinition popup = editor.Result;
                     popup.RepeatCount = 1;
                     popup.Infinite = false;
+                    RecordPopupChange();
                     _popups.Add(popup);
                     RefreshList(_popups.Count - 1);
                     MarkProjectChanged();
@@ -367,6 +399,7 @@ namespace ErrorReportLauncher
                 PopupDefinition popup = editor.Result;
                 popup.RepeatCount = old.RepeatCount;
                 popup.Infinite = old.Infinite;
+                RecordPopupChange();
                 _popups[index] = popup;
                 RefreshList(index);
                 MarkProjectChanged();
@@ -395,6 +428,7 @@ namespace ErrorReportLauncher
                 copy.RepeatCount = 1;
                 insertion = index;
             }
+            RecordPopupChange();
             _popups.Insert(insertion, copy);
             RefreshList(insertion);
             MarkProjectChanged();
@@ -423,6 +457,7 @@ namespace ErrorReportLauncher
                 MessageBoxIcon.Question);
             if (result == DialogResult.Yes)
             {
+                RecordPopupChange();
                 _popups.RemoveAt(index);
                 RefreshList(index);
                 MarkProjectChanged();
@@ -490,13 +525,15 @@ namespace ErrorReportLauncher
                 }
             }
 
-            PopupDefinition popup = _popups[source];
-            _popups.RemoveAt(source);
             if (target > source)
             {
                 target--;
             }
-            target = Math.Max(0, Math.Min(target, _popups.Count));
+            if (target == source) return;
+
+            RecordPopupChange();
+            PopupDefinition popup = _popups[source];
+            _popups.RemoveAt(source);
             _popups.Insert(target, popup);
             RefreshList(target);
             MarkProjectChanged();
@@ -682,7 +719,7 @@ namespace ErrorReportLauncher
                     UseRuntimeFolder = writeLog && _useRuntimeFolder.Checked,
                     Popups = _popups.Select(popup => popup.Clone()).ToList(),
                 };
-                Generator.Generate(Application.ExecutablePath, dllPath, dialog.FileName, config);
+                Generator.Generate(Application.ExecutablePath, dllPath, dialog.FileName, config, _executableIcon);
                 _statusLabel.ForeColor = MutedInk;
                 _statusLabel.Text = UiStrings.GeneratedFilePrefix + dialog.FileName;
             }
@@ -771,21 +808,20 @@ namespace ErrorReportLauncher
 
         protected override void OnLoad(EventArgs e)
         {
-            base.OnLoad(e);
-
-            float scale = DpiHelper.GetScale(Handle);
-            if (scale > 1.01f)
+            _scale = DpiHelper.GetScale(Handle);
+            if (_scale > 1.01f)
             {
                 SuspendLayout();
-                Scale(new SizeF(scale, scale));
-                ClientSize = new Size(
-                    (int)Math.Round(820 * scale),
-                    (int)Math.Round(650 * scale));
-                MinimumSize = new Size(
-                    (int)Math.Round(840 * scale),
-                    (int)Math.Round(600 * scale));
-                ResumeLayout(performLayout: true);
-                _scale = scale;
+                try
+                {
+                    Scale(new SizeF(_scale, _scale));
+                    ClientSize = new Size(S(820), S(650));
+                    MinimumSize = new Size(S(840), S(600));
+                }
+                finally
+                {
+                    ResumeLayout(performLayout: true);
+                }
             }
 
             ApplyHeaderScale();
@@ -793,6 +829,7 @@ namespace ErrorReportLauncher
             RefreshList();
 
             CenterToScreen();
+            base.OnLoad(e);
         }
 
         private void ApplyHeaderScale()

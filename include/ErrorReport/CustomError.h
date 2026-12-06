@@ -45,6 +45,10 @@ ERRORREPORT_API int CustomError(const wchar_t* Title,
                                  const wchar_t* Buttons,
                                  int HideCloseButton);
 
+// IconImage contains one RT_ICON image (DIB or PNG), without the .ico directory.
+ERRORREPORT_API int CustomErrorWithIcon(const wchar_t* Title, const wchar_t* Text,
+    const unsigned char* IconImage, unsigned int IconSize, const wchar_t* Buttons, int HideCloseButton);
+
 #ifdef __cplusplus
 }
 #endif

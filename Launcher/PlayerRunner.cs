@@ -46,6 +46,13 @@ namespace ErrorReportLauncher
             int hideCloseButton);
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+        private delegate int CustomErrorWithIconFn(
+            [MarshalAs(UnmanagedType.LPWStr)] string title,
+            [MarshalAs(UnmanagedType.LPWStr)] string text,
+            [In] byte[] iconImage, uint iconSize,
+            [MarshalAs(UnmanagedType.LPWStr)] string buttons, int hideCloseButton);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
         private delegate int CustomMessageBoxFn(
             [MarshalAs(UnmanagedType.LPWStr)] string title,
             [MarshalAs(UnmanagedType.LPWStr)] string text,
@@ -69,11 +76,19 @@ namespace ErrorReportLauncher
                 ValidatePopups(popups);
 
                 EnsureModule(config);
+                const string customIconExport = "CustomErrorWithIcon";
+                if (popups.Exists(popup => popup.Function == ReportFunction.Custom && popup.CustomIcon is not null) &&
+                    GetProcAddress(_module, customIconExport) == IntPtr.Zero)
+                {
+                    throw new InvalidOperationException(UiStrings.CustomPopupIconNeedsDll);
+                }
                 string? logPath = writeLog ? StartLog(config, popups.Count) : null;
 
                 for (int popupIndex = 0; popupIndex < popups.Count; popupIndex++)
                 {
                     PopupDefinition popup = popups[popupIndex];
+                    byte[]? iconImage = popup.Function == ReportFunction.Custom && popup.CustomIcon is string icon
+                        ? IconFile.Parse(icon).PopupFrame.Image : null;
                     int iteration = 0;
                     while (popup.Infinite || iteration < popup.RepeatCount)
                     {
@@ -85,7 +100,8 @@ namespace ErrorReportLauncher
                         string? error = null;
                         try
                         {
-                            result = Invoke(popup);
+                            result = iconImage is null ? Invoke(popup) : GetFunction<CustomErrorWithIconFn>(customIconExport)(
+                                popup.Title, popup.Text, iconImage, (uint)iconImage.Length, popup.Buttons, popup.HideCloseButton);
                         }
                         catch (Exception ex)
                         {
@@ -331,7 +347,7 @@ namespace ErrorReportLauncher
                 case ReportFunction.Custom:
                     builder.AppendLine($"Title: {popup.Title}");
                     builder.AppendLine($"Text: {popup.Text}");
-                    builder.AppendLine($"Icon: {popup.Icon}");
+                    builder.AppendLine($"Icon: {(popup.CustomIcon is null ? popup.Icon : "custom")}");
                     builder.AppendLine($"Buttons: {popup.Buttons}");
                     builder.AppendLine($"HideCloseButton: {popup.HideCloseButton}");
                     break;

@@ -273,7 +273,8 @@ namespace ErrorReportLauncher
             writer.Write(popup.CannotBe ?? string.Empty);
             writer.Write(popup.Title ?? string.Empty);
             writer.Write(popup.Text ?? string.Empty);
-            writer.Write(popup.Icon ?? "none");
+            writer.Write(popup.Function == ReportFunction.Custom && popup.CustomIcon is string icon
+                ? IconFile.PayloadPrefix + icon : popup.Icon ?? "none");
             writer.Write(popup.Buttons ?? string.Empty);
             writer.Write(popup.HideCloseButton);
         }
@@ -291,6 +292,11 @@ namespace ErrorReportLauncher
             popup.Title = reader.ReadString();
             popup.Text = reader.ReadString();
             popup.Icon = reader.ReadString();
+            if (popup.Function == ReportFunction.Custom && popup.Icon.StartsWith(IconFile.PayloadPrefix, StringComparison.Ordinal))
+            {
+                popup.CustomIcon = popup.Icon.Substring(IconFile.PayloadPrefix.Length);
+                popup.Icon = "none";
+            }
             popup.Buttons = reader.ReadString();
             popup.HideCloseButton = reader.ReadInt32();
             return true;

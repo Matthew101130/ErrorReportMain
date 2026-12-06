@@ -18,6 +18,7 @@ namespace ErrorReportLauncher
         private const string CompilerSettingsKey = @"Software\ErrorReportMain\Launcher";
         private const string CompilerSettingsValue = "CompilerPath";
         private readonly IReadOnlyList<PopupDefinition> _popups;
+        private readonly Func<string?> _getExecutableIcon;
         private readonly DataGridView _grid = new DataGridView();
         private readonly CppCodeEditor _template = new CppCodeEditor();
         private readonly Label _codeWarning = NewLabel(UiStrings.CodeLimitWarning(EditorLimit));
@@ -31,6 +32,7 @@ namespace ErrorReportLauncher
         private readonly Label _status = new Label();
         private readonly LinkLabel _details = new LinkLabel { Text = UiStrings.ViewDetails, AutoSize = true, Visible = false };
         private readonly Button _probe = new Button();
+        private readonly Button _debug = new Button();
         private readonly Button _build = new Button();
         private readonly TableLayoutPanel _content;
         private readonly TableLayoutPanel _paths;
@@ -57,12 +59,15 @@ namespace ErrorReportLauncher
         public event EventHandler? CompilingChanged;
         public event EventHandler? PopupSelectionChanged;
         public bool IsCompiling => _compiling;
+        public bool HasTextInputFocus => _template.ContainsFocus || _compiler.ContainsFocus;
         public int SelectedPopupIndex => _grid.SelectedRows.Count > 0 ? _grid.SelectedRows[0].Index : -1;
         public string? ProjectFlowBaseline { get; private set; }
 
-        public CppFlowPage(IReadOnlyList<PopupDefinition> popups, Action add, Action<int> edit, Action<int> copy, Action<int> delete)
+        public CppFlowPage(IReadOnlyList<PopupDefinition> popups, Action add, Action<int> edit, Action<int> copy,
+            Action<int> delete, Func<string?> getExecutableIcon)
         {
             _popups = popups;
+            _getExecutableIcon = getExecutableIcon;
             Dock = DockStyle.Fill;
             BackColor = Canvas;
             ForeColor = Ink;
@@ -224,6 +229,9 @@ namespace ErrorReportLauncher
             _probe.Text = UiStrings.TestToolchain;
             StyleButton(_probe);
             _probe.Click += async (_, _) => await RunCompilerAsync(testOnly: true);
+            _debug.Text = UiStrings.DebugFlow;
+            StyleButton(_debug);
+            _debug.Click += async (_, _) => await RunCompilerAsync(testOnly: false, debug: true);
             _build.Text = UiStrings.BuildEXE;
             StyleButton(_build, primary: true);
             _build.Click += async (_, _) => await RunCompilerAsync(testOnly: false);
@@ -236,13 +244,19 @@ namespace ErrorReportLauncher
             _details.Anchor = AnchorStyles.Left;
             _details.LinkColor = Accent;
             _details.Click += (_, _) => ShowDetails();
-            root.Controls.Add(NewFooter(_status, _details, NewButtons(_probe, _build)), 0, 2);
+            root.Controls.Add(NewFooter(_status, _details, NewButtons(_probe, _debug, _build)), 0, 2);
             SetStatus(UiStrings.FlowEditorHint);
             Controls.Add(root);
             _initialCompilerPath = ReadCompilerPreference();
             _compiler.Text = _initialCompilerPath;
             UpdateActions();
             ApplyDpi(1F);
+        }
+
+        protected override void OnLoad(EventArgs e)
+        {
+            base.OnLoad(e);
+            ApplyTemplatePresentation();
         }
 
         public void ApplyDpi(float scale)
@@ -303,7 +317,8 @@ namespace ErrorReportLauncher
         {
             items.AddRange(new ToolStripItem[]
             {
-                MenuItemForButton(_probe), MenuItemForButton(_build, generateShortcut), new ToolStripSeparator(),
+                MenuItemForButton(_probe), MenuItemForButton(_debug, Keys.F5), MenuItemForButton(_build, generateShortcut),
+                new ToolStripSeparator(),
                 MenuItemForButton(_exportPackage, Keys.Control | Keys.Shift | Keys.E),
             });
         }
@@ -392,10 +407,11 @@ namespace ErrorReportLauncher
             try
             {
                 _template.Text = _draft.Substring(0, visibleLength);
-                _template.ApplyParagraphStyle();
-                _template.HighlightSyntax();
                 _template.ReadOnly = truncated;
-                _template.ClearUndo();
+                if (_template.IsHandleCreated)
+                {
+                    ApplyTemplatePresentation();
+                }
                 _codeWarning.Visible = truncated;
                 UpdateActions();
             }
@@ -403,6 +419,13 @@ namespace ErrorReportLauncher
             {
                 _loadingCode = false;
             }
+        }
+
+        private void ApplyTemplatePresentation()
+        {
+            _template.ApplyParagraphStyle();
+            _template.HighlightSyntax();
+            _template.ClearUndo();
         }
 
         private void UpdateActions()
@@ -416,7 +439,7 @@ namespace ErrorReportLauncher
             _clearCode.Enabled = _draft.Length > 0 || imported;
             _exportPackage.Enabled = hasDefinitions;
             _probe.Enabled = !_compiling && hasCompiler;
-            _build.Enabled = !_compiling && hasCompiler && hasDefinitions && hasCode;
+            _debug.Enabled = _build.Enabled = !_compiling && hasCompiler && hasDefinitions && hasCode;
 
             if (!hasCompiler)
             {
@@ -614,7 +637,7 @@ namespace ErrorReportLauncher
             }
         }
 
-        private async Task RunCompilerAsync(bool testOnly)
+        private async Task RunCompilerAsync(bool testOnly, bool debug = false)
         {
             string? compiledCode = null;
             try
@@ -631,34 +654,49 @@ namespace ErrorReportLauncher
                     return;
                 }
 
-                using var dialog = new SaveFileDialog
+                string output = string.Empty;
+                if (!debug)
                 {
-                    Title = UiStrings.SaveNativePlayer, Filter = UiStrings.ExecutableFileFilter,
-                    FileName = "ErrorReportFlow.exe", DefaultExt = "exe", AddExtension = true, OverwritePrompt = true,
-                };
-                if (dialog.ShowDialog(this) != DialogResult.OK)
-                {
-                    return;
+                    using var dialog = new SaveFileDialog
+                    {
+                        Title = UiStrings.SaveNativePlayer, Filter = UiStrings.ExecutableFileFilter,
+                        FileName = "ErrorReportFlow.exe", DefaultExt = "exe", AddExtension = true, OverwritePrompt = true,
+                    };
+                    if (dialog.ShowDialog(this) != DialogResult.OK)
+                    {
+                        return;
+                    }
+                    output = dialog.FileName;
                 }
-                string output = dialog.FileName;
                 bool replaceExisting = File.Exists(output);
                 string code = CodeForOutput();
                 compiledCode = code;
                 string? packageDirectory = _importedPackageDirectory;
                 var savedPackage = _savedPackage;
                 PopupDefinition[] popups = _popups.Select(popup => popup.Clone()).ToArray();
-                SetStatus(UiStrings.Building);
+                Dictionary<string, string>? BuildPackage() => packageDirectory is null ? savedPackage : CppFlowProject.ReadPackage(packageDirectory);
+                SetStatus(debug ? UiStrings.BuildingDebugPlayer : UiStrings.Building);
                 SetCompiling(true);
-                string details = await Task.Run(() =>
+
+                if (debug)
                 {
-                    var package = packageDirectory is null ? savedPackage : CppFlowProject.ReadPackage(packageDirectory);
-                    return compiler.Build(popups, code, package, output, replaceExisting);
-                });
+                    using CppFlowCompiler.DebugBuild build = await Task.Run(() => compiler.BuildForDebug(popups, code, BuildPackage()));
+                    if (!IsDisposed && FindForm() is Form owner && owner.Visible)
+                    {
+                        using var debugger = new CppDebugForm(owner, build, code);
+                        debugger.ShowDialog(owner);
+                        SetStatus(UiStrings.DebugEnded);
+                    }
+                    return;
+                }
+
+                string? executableIcon = _getExecutableIcon();
+                string details = await Task.Run(() => compiler.Build(popups, code, BuildPackage(), output, replaceExisting, executableIcon));
                 SetStatus(UiStrings.BuiltFilePrefix + Path.GetFileName(output), output + Environment.NewLine + details);
             }
             catch (Exception error)
             {
-                ReportCompilerError(error, testOnly, compiledCode);
+                ReportCompilerError(error, testOnly, compiledCode, debug);
                 SetCompiling(false);
                 if (!IsDisposed && FindForm() is Form owner && owner.Visible)
                 {
@@ -671,11 +709,12 @@ namespace ErrorReportLauncher
             }
         }
 
-        private void ReportCompilerError(Exception error, bool testOnly, string? compiledCode)
+        private void ReportCompilerError(Exception error, bool testOnly, string? compiledCode, bool debug = false)
         {
-            string status = testOnly ? UiStrings.ToolchainTestFailed : UiStrings.BuildFailed;
+            string status = testOnly ? UiStrings.ToolchainTestFailed : debug ? UiStrings.DebugBuildFailed : UiStrings.BuildFailed;
             var configuration = error as CppFlowCompiler.ConfigurationException;
-            string heading = configuration?.Message ?? (testOnly ? UiStrings.TestBuildFailedTitle : UiStrings.PlayerBuildFailedTitle);
+            string heading = configuration?.Message ?? (testOnly ? UiStrings.TestBuildFailedTitle :
+                debug ? UiStrings.DebugBuildFailed : UiStrings.PlayerBuildFailedTitle);
             string guidance = configuration?.Guidance ?? (testOnly
                 ? UiStrings.ToolchainFailureHelp
                 : UiStrings.BuildFailureHelp);
