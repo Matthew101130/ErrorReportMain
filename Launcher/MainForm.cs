@@ -22,7 +22,7 @@ namespace ErrorReportLauncher
         private readonly Button _browseButton = new Button();
         private readonly Label _statusLabel = new Label();
         private readonly Panel _workspace = new Panel { Dock = DockStyle.Fill };
-        private readonly Action<LauncherProject?, string?> _showProjectWindow;
+        private readonly Action<LauncherProject?, string?, ProjectDraftStore.Lease?> _showProjectWindow;
         private readonly Control _modePicker;
         private readonly Control _sequencePage;
         private readonly CppFlowPage _flowPage;
@@ -33,9 +33,10 @@ namespace ErrorReportLauncher
         private bool _repositioning;
         private bool _workspaceRedrawPending;
 
-        internal MainForm(Action<LauncherProject?, string?> showProjectWindow)
+        internal MainForm(Action<LauncherProject?, string?, ProjectDraftStore.Lease?> showProjectWindow)
         {
             _showProjectWindow = showProjectWindow;
+            _draftTimer.Tick += (_, _) => SaveDraft();
             Font = new Font("Microsoft YaHei UI", 9F);
             StartPosition = FormStartPosition.CenterScreen;
             ClientSize = new Size(820, 650);

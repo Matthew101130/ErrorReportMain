@@ -11,7 +11,7 @@ $assembly = [Reflection.Assembly]::LoadFrom((Resolve-Path -LiteralPath $Launcher
 $formType = $assembly.GetType('ErrorReportLauncher.MainForm', $true)
 $modeType = $assembly.GetType('ErrorReportLauncher.ProjectMode', $true)
 $private = [Reflection.BindingFlags]'Instance,NonPublic'
-$openWindow = [Action[object,string]] { param($project, $path) }
+$openWindow = [Action[object,string,object]] { param($project, $path, $draft) }
 $restore = $formType.GetMethod('RestorePopupList', $private)
 
 foreach ($mode in @('Sequential', 'CppFlow')) {

@@ -30,11 +30,14 @@ namespace ErrorReportLauncher
         {
             var menu = new MenuStrip { BackColor = Canvas, ForeColor = Ink };
             var project = new ToolStripMenuItem(UiStrings.ProjectMenu);
-            var create = new ToolStripMenuItem(UiStrings.NewProject, null, (_, _) => _showProjectWindow(null, null), Keys.Control | Keys.N);
+            var create = new ToolStripMenuItem(UiStrings.NewProject, null, (_, _) => _showProjectWindow(null, null, null), Keys.Control | Keys.N);
             var open = new ToolStripMenuItem(UiStrings.OpenProjectMenuItem, null, (_, _) => OpenProject(), Keys.Control | Keys.O);
             var recent = new ToolStripMenuItem(UiStrings.RecentProjects);
             recent.DropDown.ShowItemToolTips = true;
             project.DropDownOpening += (_, _) => PopulateRecentProjects(recent);
+            var drafts = new ToolStripMenuItem(UiStrings.RecoverProjectDraft);
+            drafts.DropDown.ShowItemToolTips = true;
+            project.DropDownOpening += (_, _) => PopulateDraftMenu(drafts);
             _saveProjectItem.Click += (_, _) => SaveProject();
             _saveProjectAsItem.Click += (_, _) => SaveProject(saveAs: true);
             _openProjectFolderItem.Click += (_, _) => OpenProjectFolder();
@@ -46,7 +49,7 @@ namespace ErrorReportLauncher
             };
             project.DropDownItems.AddRange(new ToolStripItem[]
             {
-                create, open, recent, new ToolStripSeparator(), _saveProjectItem, _saveProjectAsItem, _openProjectFolderItem,
+                create, open, recent, drafts, new ToolStripSeparator(), _saveProjectItem, _saveProjectAsItem, _openProjectFolderItem,
                 new ToolStripSeparator(), _saveAndExitItem,
             });
             menu.Items.AddRange(new ToolStripItem[] { project, _editMenu, _generateMenu, CreateLanguageMenu(), CreateHelpMenu() });
@@ -102,7 +105,7 @@ namespace ErrorReportLauncher
                 LauncherProject project = LauncherProject.Load(fullPath);
                 if (_projectMode is ProjectMode mode && project.Mode != mode)
                 {
-                    _showProjectWindow(project, fullPath);
+                    _showProjectWindow(project, fullPath, null);
                     return;
                 }
                 if (_projectChanged)
@@ -117,6 +120,7 @@ namespace ErrorReportLauncher
                     }
                 }
                 ApplyProject(project, fullPath);
+                BeginInvoke((MethodInvoker)OfferOpenProjectDraft);
             }
             catch (Exception error)
             {
@@ -153,17 +157,11 @@ namespace ErrorReportLauncher
 
         internal void ApplyProject(LauncherProject project, string path)
         {
+            ClearDraft();
             _restoringProject = true;
             try
             {
-                _popups.Clear();
-                _popups.AddRange(project.Popups.Select(popup => popup.Clone()));
-                _popupUndo.Clear();
-                _popupRedo.Clear();
-                _executableIcon = project.ExecutableIcon;
-                _logFolder.Text = project.LogFolder;
-                _useRuntimeFolder.Checked = project.UseRuntimeFolder;
-                RefreshList(0);
+                ApplyProjectSettings(project);
                 _flowPage.RestoreProject(project);
                 SetProjectLocation(project, path);
                 _projectChanged = false;
@@ -175,6 +173,18 @@ namespace ErrorReportLauncher
                 _restoringProject = false;
             }
             RecentProjects.Record(path);
+        }
+
+        private void ApplyProjectSettings(LauncherProject project)
+        {
+            _popups.Clear();
+            _popups.AddRange(project.Popups.Select(popup => popup.Clone()));
+            _popupUndo.Clear();
+            _popupRedo.Clear();
+            _executableIcon = project.ExecutableIcon;
+            _logFolder.Text = project.LogFolder;
+            _useRuntimeFolder.Checked = project.UseRuntimeFolder;
+            RefreshList(0);
         }
 
         private bool SaveProject(bool saveAs = false)
@@ -208,14 +218,7 @@ namespace ErrorReportLauncher
 
             try
             {
-                var project = new LauncherProject
-                {
-                    Popups = _popups.Select(popup => popup.Clone()).ToList(),
-                    LogFolder = _logFolder.Text,
-                    UseRuntimeFolder = _useRuntimeFolder.Checked,
-                    Mode = mode,
-                    ExecutableIcon = _executableIcon,
-                };
+                LauncherProject project = CaptureProject(mode);
                 _flowPage.CaptureProject(project, createFolder);
                 if (createFolder)
                 {
@@ -228,6 +231,7 @@ namespace ErrorReportLauncher
                 _flowPage.UseSavedProject(project);
                 SetProjectLocation(project, path!);
                 _projectChanged = false;
+                ClearDraft();
                 UpdateProjectTitle();
                 if (createFolder)
                 {
@@ -243,11 +247,11 @@ namespace ErrorReportLauncher
             }
         }
 
-        private void SetProjectLocation(LauncherProject project, string path)
+        private void SetProjectLocation(LauncherProject? project, string? path)
         {
             _openedProject = project;
             _projectPath = path;
-            _openProjectFolderItem.Enabled = true;
+            _openProjectFolderItem.Enabled = path is not null;
         }
 
         private void OpenProjectFolder()
@@ -285,10 +289,14 @@ namespace ErrorReportLauncher
 
         private void MarkProjectChanged()
         {
-            if (_projectMode.HasValue && !_restoringProject && !_projectChanged)
+            if (_projectMode.HasValue && !_restoringProject && !Disposing && !IsDisposed)
             {
-                _projectChanged = true;
-                UpdateProjectTitle();
+                if (!_projectChanged)
+                {
+                    _projectChanged = true;
+                    UpdateProjectTitle();
+                }
+                _draftTimer.Start();
             }
         }
 
@@ -312,7 +320,12 @@ namespace ErrorReportLauncher
             }
             DialogResult result = MessageBox.Show(this, UiStrings.ConfirmSaveChanges, UiStrings.SaveProject,
                 MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button3);
-            return result == DialogResult.No || (result == DialogResult.Yes && SaveProject());
+            if (result == DialogResult.No)
+            {
+                ClearDraft();
+                return true;
+            }
+            return result == DialogResult.Yes && SaveProject();
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
@@ -320,6 +333,11 @@ namespace ErrorReportLauncher
             base.OnFormClosing(e);
             if (!e.Cancel)
             {
+                if (e.CloseReason == CloseReason.WindowsShutDown)
+                {
+                    SaveDraft();
+                    return;
+                }
                 e.Cancel = !ConfirmProjectChange();
                 if (!e.Cancel)
                 {

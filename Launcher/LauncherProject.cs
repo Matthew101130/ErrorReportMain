@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -43,6 +44,16 @@ namespace ErrorReportLauncher
         public Dictionary<string, string>? FlowPackage { get; set; }
         private byte[]? _savedSettings;
 
+        internal string? SettingsFingerprint
+        {
+            get
+            {
+                if (_savedSettings is null) return null;
+                using SHA256 hash = SHA256.Create();
+                return Convert.ToBase64String(hash.ComputeHash(_savedSettings));
+            }
+        }
+
         private static DataContractJsonSerializer CreateSerializer() => new DataContractJsonSerializer(
             typeof(LauncherProject), new DataContractJsonSerializerSettings { UseSimpleDictionaryFormat = true });
 
@@ -64,11 +75,7 @@ namespace ErrorReportLauncher
                     _ => default,
                 };
             }
-            if (!Enum.IsDefined(typeof(ProjectMode), project.Mode) || project.LogFolder is null ||
-                project.Popups is null || project.Popups.Any(popup => !IsValidPopup(popup)))
-            {
-                throw new InvalidDataException(UiStrings.InvalidProjectData);
-            }
+            project.ValidateSettings();
             if (project.UsesProjectFolder)
             {
                 string directory = Path.GetDirectoryName(Path.GetFullPath(path))!;
@@ -96,13 +103,22 @@ namespace ErrorReportLauncher
                 project.FlowSourcePath = project.LegacySource;
                 project.FlowPackage = project.LegacyPackage;
             }
-            if (project.ExecutableIcon is string executableIcon) IconFile.Parse(executableIcon);
-            foreach (string icon in project.Popups.Select(popup => popup.CustomIcon).OfType<string>().Distinct())
+            project._savedSettings = settings;
+            return project;
+        }
+
+        internal void ValidateSettings()
+        {
+            if (!Enum.IsDefined(typeof(ProjectMode), Mode) || LogFolder is null ||
+                Popups is null || Popups.Any(popup => !IsValidPopup(popup)))
+            {
+                throw new InvalidDataException(UiStrings.InvalidProjectData);
+            }
+            if (ExecutableIcon is string executableIcon) IconFile.Parse(executableIcon);
+            foreach (string icon in Popups.Select(popup => popup.CustomIcon).OfType<string>().Distinct())
             {
                 using var preview = IconFile.CreatePreview(icon);
             }
-            project._savedSettings = settings;
-            return project;
         }
 
         public string SaveNewFolder(string selectedPath)
