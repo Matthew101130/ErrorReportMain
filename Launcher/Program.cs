@@ -24,16 +24,25 @@ namespace ErrorReportLauncher
             using var context = new ApplicationContext();
             int openWindows = 0;
 
-            void ShowProjectWindow(LauncherProject? project, string? path)
+            void ShowProjectWindow(LauncherProject? project, string? path, ProjectDraftStore.Lease? draft)
             {
                 var window = new MainForm(ShowProjectWindow) { Icon = icon };
-                if (project is not null)
+                if (draft is not null)
+                {
+                    window.RestoreDraft(draft);
+                }
+                else if (project is not null)
                 {
                     window.ApplyProject(project, path!);
+                    window.Shown += (_, _) => window.OfferOpenProjectDraft();
                 }
                 else if (path is not null)
                 {
                     window.Load += (_, _) => window.OpenProjectFile(path);
+                }
+                else if (openWindows == 0)
+                {
+                    window.Shown += (_, _) => window.OfferStartupDraft();
                 }
 
                 openWindows++;
@@ -49,7 +58,7 @@ namespace ErrorReportLauncher
 
             string? startupFile = args.Length > 0 && args[0].EndsWith(LauncherProject.FileExtension, StringComparison.OrdinalIgnoreCase)
                 ? args[0] : null;
-            ShowProjectWindow(null, startupFile);
+            ShowProjectWindow(null, startupFile, null);
             Application.Run(context);
         }
     }

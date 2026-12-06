@@ -4,6 +4,17 @@ namespace ErrorReportLauncher
 {
     internal static class UiStrings
     {
+        public static string RecoverProjectDraft => UiLanguage.Choose("恢复草稿…", "Recover Draft…");
+        public static string NoProjectDrafts => UiLanguage.Choose("没有可恢复的草稿", "No Drafts to Recover");
+        public static string ProjectDraftPrompt => UiLanguage.Choose(
+            "找到了自动保存的草稿。选择「是」恢复，「否」丢弃这份草稿，或「取消」保留到以后处理。",
+            "An autosaved draft is available. Choose Yes to recover it, No to discard it, or Cancel to keep it for later.");
+        public static string ProjectDraftRestored => UiLanguage.Choose("已恢复草稿。保存项目后写入正式文件。",
+            "Draft recovered. Save the project to write the project files.");
+        public static string DraftOriginalChanged => UiLanguage.Choose(
+            "原项目已变更或无法打开。草稿已作为未命名项目恢复，可以另存为新项目。",
+            "The original project changed or could not be opened. The draft was recovered as an untitled project that you can save separately.");
+        public static string ProjectDraftError => UiLanguage.Choose("无法处理这份项目草稿。", "Could not process this project draft.");
         public static string UndoPopupList => UiLanguage.Choose("撤销弹窗列表操作", "Undo Popup List Change");
         public static string RedoPopupList => UiLanguage.Choose("重做弹窗列表操作", "Redo Popup List Change");
         public static string CustomPopupIcon => UiLanguage.Choose("自定义弹窗图标", "Custom popup icon");

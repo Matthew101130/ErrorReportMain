@@ -341,6 +341,33 @@ namespace ErrorReportLauncher
             SetStatus(UiStrings.ProjectOpened);
         }
 
+        public void CaptureDraft(ProjectDraft draft)
+        {
+            CaptureProject(draft.Settings, createFolder: false);
+            draft.FlowCode = draft.Settings.FlowCode;
+            draft.ExternalSourcePath = _externalSourcePath;
+            draft.FlowBaseline = ProjectFlowBaseline;
+            draft.PackagePath = _importedPackageDirectory;
+            draft.FlowPackage = _savedPackage;
+            if (_importedPackageDirectory is string directory && Directory.Exists(directory))
+            {
+                try { draft.FlowPackage = CppFlowProject.ReadPackage(directory); }
+                catch (Exception error) when (ProjectDraftStore.IsStorageError(error)) { }
+            }
+        }
+
+        public void RestoreDraft(ProjectDraft draft, LauncherProject? original)
+        {
+            _projectFlowPath = original?.UsesProjectFolder == true ? original.FlowSourcePath : null;
+            ProjectFlowBaseline = _projectFlowPath is null ? null : draft.FlowBaseline;
+            _externalSourcePath = draft.ExternalSourcePath;
+            _importedPackageDirectory = Directory.Exists(draft.PackagePath) ? draft.PackagePath : null;
+            _savedPackage = draft.FlowPackage;
+            _source.Text = _externalSourcePath ?? _projectFlowPath ?? string.Empty;
+            DisplayCode(draft.FlowCode ?? _defaultTemplate);
+            SetStatus(UiStrings.ProjectDraftRestored);
+        }
+
         public void UseSavedProject(LauncherProject project)
         {
             SetProjectSource(project);

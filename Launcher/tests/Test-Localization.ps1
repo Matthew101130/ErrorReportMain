@@ -16,7 +16,7 @@ $editorType = $assembly.GetType('ErrorReportLauncher.PopupEditorForm', $true)
 $functionType = $assembly.GetType('ErrorReportLauncher.ReportFunction', $true)
 $instance = [Reflection.BindingFlags]'Instance,NonPublic'
 $static = [Reflection.BindingFlags]'Static,NonPublic'
-$openAnother = [Action[object,string]] { param($project, $path) }
+$openAnother = [Action[object,string,object]] { param($project, $path, $draft) }
 
 function Assert([bool]$Condition, [string]$Message) {
     if (-not $Condition) { throw $Message }
