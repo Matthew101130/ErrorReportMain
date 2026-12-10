@@ -48,6 +48,8 @@ namespace ErrorReportLauncher
             @"|(?<word>[\p{L}\p{Nl}_][\p{L}\p{Nl}\p{Nd}\p{Mn}\p{Mc}\p{Pc}]*)|(?<brace>[{}])" +
             @"|::|->|<=>|<=|>=|[^\s]", RegexOptions.Multiline);
 
+        internal static MatchCollection Tokenize(string code) => Tokens.Matches(code);
+
         private static readonly HashSet<string> Keywords = new HashSet<string>((
             "alignas alignof and and_eq asm auto bitand bitor bool break case catch char char8_t char16_t char32_t class compl concept const constexpr " +
             "consteval constinit const_cast continue co_await co_return co_yield decltype default delete do double dynamic_cast " +

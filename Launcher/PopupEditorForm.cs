@@ -72,6 +72,7 @@ namespace ErrorReportLauncher
         private float _scale = 1F;
 
         public PopupDefinition? Result { get; private set; }
+        internal Func<PopupDefinition, bool>? ConfirmChanges { get; set; }
 
         public PopupEditorForm(PopupDefinition? definition, bool isEdit)
             : this(definition, isEdit, null)
@@ -372,6 +373,7 @@ namespace ErrorReportLauncher
                     MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
+            if (ConfirmChanges?.Invoke(definition) == false) return;
             Result = definition;
             DialogResult = DialogResult.OK;
             Close();

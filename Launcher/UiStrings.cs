@@ -4,6 +4,21 @@ namespace ErrorReportLauncher
 {
     internal static class UiStrings
     {
+        public static string RenamePopupCall => UiLanguage.Choose("重命名弹窗调用名", "Rename Popup Call Name");
+        public static string RenameAffectedLines => UiLanguage.Choose("受影响的源码行", "Affected Source Lines");
+        public static string RenameApply => UiLanguage.Choose("确认改名", "Confirm Rename");
+        public static string RenameCallCount(int calls, int lines) => string.Format(CultureInfo.CurrentCulture,
+            UiLanguage.Choose("将更新 flow.cpp 中的 {0} 处直接调用，涉及 {1} 行。变量、宏和其他文件中的引用需要手动更新。",
+                "Update {0} direct calls across {1} lines in flow.cpp. Update references in variables, macros, and other files manually."), calls, lines);
+        public static string RenameNoCalls => UiLanguage.Choose("flow.cpp 中没有找到旧名称的直接调用。变量、宏和其他文件中的引用需要手动更新。",
+            "No direct calls to the old name were found in flow.cpp. Update references in variables, macros, and other files manually.");
+        public static string RenameReloadSource => UiLanguage.Choose("项目中的 flow.cpp 已在外部更新。请先刷新源码，再进行改名。",
+            "flow.cpp changed outside the launcher. Refresh the source before renaming.");
+        public static string RenameInSourcePackage => UiLanguage.Choose("此源码包由 popups.cpp 定义调用名。请在源码包中更新定义和引用。",
+            "This package defines call names in popups.cpp. Update the name and its references in the source package.");
+        public static string RenameHistorySourceChanged => UiLanguage.Choose(
+            "C++ 代码已继续修改。请先撤销改名之后的代码编辑，再恢复这次改名。",
+            "The C++ code has changed since the rename. Undo the later code edits before restoring this rename.");
         public static string RecoverProjectDraft => UiLanguage.Choose("恢复草稿…", "Recover Draft…");
         public static string NoProjectDrafts => UiLanguage.Choose("没有可恢复的草稿", "No Drafts to Recover");
         public static string ProjectDraftPrompt => UiLanguage.Choose(
