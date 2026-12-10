@@ -62,6 +62,22 @@ namespace ErrorReportLauncher
         public bool HasTextInputFocus => _template.ContainsFocus || _compiler.ContainsFocus;
         public int SelectedPopupIndex => _grid.SelectedRows.Count > 0 ? _grid.SelectedRows[0].Index : -1;
         public string? ProjectFlowBaseline { get; private set; }
+        public bool UsesImportedPopupDefinitions => _importedPackageDirectory is not null || _savedPackage is not null;
+
+        public CppPopupRename PreparePopupRename(string oldName, string newName)
+        {
+            if (UsesImportedPopupDefinitions) throw new InvalidOperationException(UiStrings.RenameInSourcePackage);
+            if (CodeForOutput() != _draft) throw new InvalidOperationException(UiStrings.RenameReloadSource);
+            return CppPopupRename.Create(_draft, oldName, newName);
+        }
+
+        public bool MatchesRenameSource(string code) => _draft == code ||
+            (IsDefaultTemplate && (code == _defaultTemplate || code == _otherLanguageTemplate));
+
+        public void ApplyPopupRenameCode(string code)
+        {
+            if (_draft != code) DisplayCode(code);
+        }
 
         public CppFlowPage(IReadOnlyList<PopupDefinition> popups, Action add, Action<int> edit, Action<int> copy,
             Action<int> delete, Func<string?> getExecutableIcon)
@@ -281,7 +297,7 @@ namespace ErrorReportLauncher
             }
             if (_grid.Rows.Count > 0)
             {
-                _grid.CurrentCell = _grid.Rows[Math.Min(selectedIndex, _grid.Rows.Count - 1)].Cells[0];
+                _grid.CurrentCell = _grid.Rows[Math.Max(0, Math.Min(selectedIndex, _grid.Rows.Count - 1))].Cells[0];
             }
             bool followingTemplate = IsDefaultTemplate;
             var names = _popups.Select(popup => popup.CallName);

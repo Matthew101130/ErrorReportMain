@@ -7,17 +7,19 @@ namespace ErrorReportLauncher
     public sealed partial class MainForm
     {
         private const int PopupHistoryLimit = 50;
-        private readonly List<(PopupDefinition[] Popups, int Selection)> _popupUndo = new();
-        private readonly List<(PopupDefinition[] Popups, int Selection)> _popupRedo = new();
+        private readonly List<(PopupDefinition[] Popups, int Selection, string? RestoreCode, string? ExpectedCode)> _popupUndo = new();
+        private readonly List<(PopupDefinition[] Popups, int Selection, string? RestoreCode, string? ExpectedCode)> _popupRedo = new();
 
-        private (PopupDefinition[] Popups, int Selection) CapturePopupList() =>
+        private (PopupDefinition[] Popups, int Selection, string? RestoreCode, string? ExpectedCode) CapturePopupList(
+            string? restoreCode = null, string? expectedCode = null) =>
             (_popups.Select(popup => popup.Clone()).ToArray(), _projectMode == ProjectMode.CppFlow
-                ? _flowPage.SelectedPopupIndex : _selectedSequenceIndex);
+                ? _flowPage.SelectedPopupIndex : _selectedSequenceIndex, restoreCode, expectedCode);
 
-        private void RecordPopupChange()
+        private void RecordPopupChange(CppPopupRename? rename = null)
         {
             if (_popupUndo.Count == PopupHistoryLimit) _popupUndo.RemoveAt(0);
-            _popupUndo.Add(CapturePopupList());
+            _popupUndo.Add(rename is { CallCount: > 0 }
+                ? CapturePopupList(rename.OriginalCode, rename.UpdatedCode) : CapturePopupList());
             _popupRedo.Clear();
         }
 
@@ -27,11 +29,18 @@ namespace ErrorReportLauncher
             if (!_projectMode.HasValue || _flowPage.IsCompiling || history.Count == 0) return false;
 
             var snapshot = history[history.Count - 1];
-            (redo ? _popupUndo : _popupRedo).Add(CapturePopupList());
+            if (snapshot.ExpectedCode is string expected && !_flowPage.MatchesRenameSource(expected))
+            {
+                MessageBox.Show(this, UiStrings.RenameHistorySourceChanged, UiStrings.RenamePopupCall,
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return true;
+            }
+            (redo ? _popupUndo : _popupRedo).Add(CapturePopupList(snapshot.ExpectedCode, snapshot.RestoreCode));
             history.RemoveAt(history.Count - 1);
             _popups.Clear();
             _popups.AddRange(snapshot.Popups);
             RefreshList(snapshot.Selection);
+            if (snapshot.RestoreCode is string code) _flowPage.ApplyPopupRenameCode(code);
             MarkProjectChanged();
             return true;
         }

@@ -395,16 +395,44 @@ namespace ErrorReportLauncher
             PopupDefinition old = _popups[index];
             using var editor = new PopupEditorForm(old.Clone(), isEdit: true,
                 editCallName ? name => ValidateCallName(name, old) : null);
+            CppPopupRename? rename = null;
+            if (editCallName)
+            {
+                editor.ConfirmChanges = popup =>
+                {
+                    if (popup.CallName == old.CallName) return true;
+                    try
+                    {
+                        CppPopupRename plan = _flowPage.PreparePopupRename(old.CallName, popup.CallName);
+                        using var confirmation = new CppPopupRenameDialog(editor, old.CallName, popup.CallName, plan);
+                        if (confirmation.ShowDialog(editor) != DialogResult.OK) return false;
+                        rename = plan;
+                        return true;
+                    }
+                    catch (Exception error) when (error is IOException || error is UnauthorizedAccessException ||
+                        error is InvalidOperationException || error is System.Text.DecoderFallbackException)
+                    {
+                        MessageBox.Show(editor, error.Message, UiStrings.RenamePopupCall, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        return false;
+                    }
+                };
+            }
             if (editor.ShowDialog(this) == DialogResult.OK && editor.Result is not null)
             {
-                PopupDefinition popup = editor.Result;
-                popup.RepeatCount = old.RepeatCount;
-                popup.Infinite = old.Infinite;
-                RecordPopupChange();
-                _popups[index] = popup;
-                RefreshList(index);
-                MarkProjectChanged();
+                ApplyPopupEdit(index, editor.Result, rename);
             }
+        }
+
+        private void ApplyPopupEdit(int index, PopupDefinition popup, CppPopupRename? rename)
+        {
+            PopupDefinition old = _popups[index];
+            popup.RepeatCount = old.RepeatCount;
+            popup.Infinite = old.Infinite;
+            RecordPopupChange(rename);
+            _popups[index] = popup;
+            RefreshList(index);
+            if (rename is { CallCount: > 0 }) _flowPage.ApplyPopupRenameCode(rename.UpdatedCode);
+            MarkProjectChanged();
         }
 
         private string NextPopupCallName()
@@ -444,6 +472,10 @@ namespace ErrorReportLauncher
             if (_popups.Any(popup => popup != current && popup.CallName == name))
             {
                 return UiStrings.DuplicateCallNameInstruction(name);
+            }
+            if (current is not null && current.CallName != name && _flowPage.UsesImportedPopupDefinitions)
+            {
+                return UiStrings.RenameInSourcePackage;
             }
             return null;
         }
