@@ -115,6 +115,8 @@ namespace ErrorReportLauncher
             _infiniteCheck.AutoSize = true;
             _infiniteCheck.Margin = new Padding(0);
             _infiniteCheck.CheckedChanged += InfiniteCheckChanged;
+            _infiniteCheck.Click += (_, _) => this.RecordAction(_infiniteCheck.Checked
+                ? LauncherAction.EnableLoop : LauncherAction.DisableLoop);
             _infiniteCheck.SizeChanged += (_, _) => CenterInfiniteCheck();
             _infiniteHost.Dock = DockStyle.Fill;
             _infiniteHost.Margin = new Padding(0);

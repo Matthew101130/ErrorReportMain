@@ -77,7 +77,8 @@ namespace ErrorReportLauncher
             foreach (ProjectDraftStore.Entry draft in drafts)
             {
                 string caption = DraftCaption(draft).Replace("&", "&&");
-                menu.DropDownItems.Add(new ToolStripMenuItem(caption, null, (_, _) => OfferDraft(draft, newWindow: _projectMode.HasValue))
+                menu.DropDownItems.Add(new ToolStripMenuItem(caption, null, Command(LauncherAction.RecoverDraft,
+                    () => OfferDraft(draft, newWindow: _projectMode.HasValue)))
                 {
                     ToolTipText = draft.ProjectPath ?? string.Empty,
                 });

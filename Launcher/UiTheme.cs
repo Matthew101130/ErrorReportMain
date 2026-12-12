@@ -106,10 +106,11 @@ namespace ErrorReportLauncher
         public static Label NewLabel(string text) =>
             new Label { Text = text, AutoSize = true, Anchor = AnchorStyles.Left };
 
-        public static Button NewButton(string text, Action action)
+        public static Button NewButton(string text, Action action, LauncherAction? command = null)
         {
             var button = new Button { Text = text };
             StyleButton(button);
+            if (command.HasValue) button.BindAction(command.Value);
             button.Click += (_, _) => action();
             return button;
         }

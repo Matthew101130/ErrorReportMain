@@ -28,6 +28,7 @@ namespace ErrorReportLauncher
             var history = redo ? _popupRedo : _popupUndo;
             if (!_projectMode.HasValue || _flowPage.IsCompiling || history.Count == 0) return false;
 
+            this.RecordAction(redo ? LauncherAction.RedoList : LauncherAction.UndoList);
             var snapshot = history[history.Count - 1];
             if (snapshot.ExpectedCode is string expected && !_flowPage.MatchesRenameSource(expected))
             {

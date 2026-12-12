@@ -10,6 +10,7 @@ namespace ErrorReportLauncher
 {
     public sealed partial class MainForm : Form
     {
+        internal PelicanEasterEgg Gestures { get; } = new PelicanEasterEgg();
         private readonly List<PopupDefinition> _popups = new List<PopupDefinition>();
         private readonly List<PopupRowControl> _rows = new List<PopupRowControl>();
         private readonly Panel _rowsPanel = new Panel();
@@ -110,6 +111,8 @@ namespace ErrorReportLauncher
             _useRuntimeFolder.Checked = true;
             _useRuntimeFolder.Anchor = AnchorStyles.Left;
             _useRuntimeFolder.Margin = new Padding(8, 0, 3, 0);
+            _useRuntimeFolder.Click += (_, _) => this.RecordAction(_useRuntimeFolder.Checked
+                ? LauncherAction.LogsBesideExe : LauncherAction.LogsInFolder);
             var runtimeTip = new ToolTip();
             runtimeTip.SetToolTip(
                 _useRuntimeFolder,
@@ -187,8 +190,8 @@ namespace ErrorReportLauncher
             choices.Controls.Add(header, 0, 0);
             choices.SetColumnSpan(header, 2);
 
-            var sequence = NewButton(UiStrings.SequentialMode, () => ChooseProjectMode(ProjectMode.Sequential));
-            var cpp = NewButton(UiStrings.CppFlowMode, () => ChooseProjectMode(ProjectMode.CppFlow));
+            var sequence = NewButton(UiStrings.SequentialMode, () => ChooseProjectMode(ProjectMode.Sequential), LauncherAction.ChooseSequential);
+            var cpp = NewButton(UiStrings.CppFlowMode, () => ChooseProjectMode(ProjectMode.CppFlow), LauncherAction.ChooseCpp);
             sequence.Dock = cpp.Dock = DockStyle.Fill;
             choices.Controls.Add(sequence, 0, 1);
             choices.Controls.Add(cpp, 0, 2);
@@ -368,6 +371,7 @@ namespace ErrorReportLauncher
 
         private void AddPopup(bool editCallName = false)
         {
+            this.RecordAction(LauncherAction.AddPopup);
             try
             {
                 using var editor = new PopupEditorForm(null, isEdit: false,
@@ -392,6 +396,7 @@ namespace ErrorReportLauncher
 
         private void EditPopup(int index, bool editCallName = false)
         {
+            this.RecordAction(LauncherAction.EditPopup);
             PopupDefinition old = _popups[index];
             using var editor = new PopupEditorForm(old.Clone(), isEdit: true,
                 editCallName ? name => ValidateCallName(name, old) : null);
@@ -447,6 +452,7 @@ namespace ErrorReportLauncher
 
         private void CopyPopup(int index)
         {
+            this.RecordAction(LauncherAction.CopyPopup);
             PopupDefinition copy = _popups[index].Clone();
             copy.CallName = NextPopupCallName();
             int insertion = index + 1;
@@ -482,6 +488,7 @@ namespace ErrorReportLauncher
 
         private void DeletePopup(int index)
         {
+            this.RecordAction(LauncherAction.DeletePopup);
             DialogResult result = MessageBox.Show(
                 this,
                 UiStrings.ConfirmDeletePopup(index + 1),
@@ -563,6 +570,7 @@ namespace ErrorReportLauncher
                 target--;
             }
             if (target == source) return;
+            this.RecordAction(LauncherAction.MovePopup);
 
             RecordPopupChange();
             PopupDefinition popup = _popups[source];
@@ -581,6 +589,7 @@ namespace ErrorReportLauncher
 
         private void BrowseLogFolder()
         {
+            this.RecordAction(LauncherAction.BrowseLogs);
             using var dialog = new FolderBrowserDialog
             {
                 Description = UiStrings.SelectPlayerLogFolder,
@@ -658,6 +667,7 @@ namespace ErrorReportLauncher
 
         private void GenerateExecutable()
         {
+            this.RecordAction(LauncherAction.GenerateExe);
             if (_popups.Count == 0)
             {
                 MessageBox.Show(this, UiStrings.PopupRequired, "ErrorReportMain",
