@@ -26,22 +26,29 @@ namespace ErrorReportLauncher
         private bool _projectChanged;
         private bool _restoringProject;
 
+        private EventHandler Command(LauncherAction action, Action execute) => (_, _) =>
+        {
+            this.RecordAction(action);
+            execute();
+        };
+
         private void BuildMenuBar()
         {
             var menu = new MenuStrip { BackColor = Canvas, ForeColor = Ink };
             var project = new ToolStripMenuItem(UiStrings.ProjectMenu);
-            var create = new ToolStripMenuItem(UiStrings.NewProject, null, (_, _) => _showProjectWindow(null, null, null), Keys.Control | Keys.N);
-            var open = new ToolStripMenuItem(UiStrings.OpenProjectMenuItem, null, (_, _) => OpenProject(), Keys.Control | Keys.O);
+            var create = new ToolStripMenuItem(UiStrings.NewProject, null,
+                Command(LauncherAction.NewProject, () => _showProjectWindow(null, null, null)), Keys.Control | Keys.N);
+            var open = new ToolStripMenuItem(UiStrings.OpenProjectMenuItem, null, Command(LauncherAction.OpenProject, OpenProject), Keys.Control | Keys.O);
             var recent = new ToolStripMenuItem(UiStrings.RecentProjects);
             recent.DropDown.ShowItemToolTips = true;
             project.DropDownOpening += (_, _) => PopulateRecentProjects(recent);
             var drafts = new ToolStripMenuItem(UiStrings.RecoverProjectDraft);
             drafts.DropDown.ShowItemToolTips = true;
             project.DropDownOpening += (_, _) => PopulateDraftMenu(drafts);
-            _saveProjectItem.Click += (_, _) => SaveProject();
-            _saveProjectAsItem.Click += (_, _) => SaveProject(saveAs: true);
-            _openProjectFolderItem.Click += (_, _) => OpenProjectFolder();
-            _saveAndExitItem.Click += (_, _) => SaveAndExit();
+            _saveProjectItem.Click += Command(LauncherAction.SaveProject, () => SaveProject());
+            _saveProjectAsItem.Click += Command(LauncherAction.SaveAs, () => SaveProject(saveAs: true));
+            _openProjectFolderItem.Click += Command(LauncherAction.OpenFolder, () => OpenProjectFolder());
+            _saveAndExitItem.Click += Command(LauncherAction.SaveAndExit, () => SaveAndExit());
             _flowPage.CompilingChanged += (_, _) =>
             {
                 open.Enabled = recent.Enabled = !_flowPage.IsCompiling;
@@ -72,7 +79,7 @@ namespace ErrorReportLauncher
             foreach (string path in paths)
             {
                 string name = Path.GetFileNameWithoutExtension(path).Replace("&", "&&");
-                menu.DropDownItems.Add(new ToolStripMenuItem(name, null, (_, _) => OpenProjectFile(path))
+                menu.DropDownItems.Add(new ToolStripMenuItem(name, null, Command(LauncherAction.OpenRecent, () => OpenProjectFile(path)))
                 {
                     ToolTipText = path,
                 });

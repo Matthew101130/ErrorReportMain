@@ -65,11 +65,11 @@ namespace ErrorReportLauncher
             _displayedFile = Path.Combine(build.Directory, CppFlowProject.FlowFile);
             SetSource(code);
 
-            _continue = NewButton(UiStrings.DebugContinue, async () => await RunAsync(session => session.ContinueAsync()));
-            _stepOver = NewButton(UiStrings.DebugStepOver, async () => await RunAsync(session => session.StepOverAsync()));
-            _stepInto = NewButton(UiStrings.DebugStepInto, async () => await RunAsync(session => session.StepIntoAsync()));
-            _stepOut = NewButton(UiStrings.DebugStepOut, async () => await RunAsync(session => session.StepOutAsync()));
-            _stop = NewButton(UiStrings.DebugStop, Close);
+            _continue = NewButton(UiStrings.DebugContinue, async () => await RunAsync(session => session.ContinueAsync()), LauncherAction.ContinueDebug);
+            _stepOver = NewButton(UiStrings.DebugStepOver, async () => await RunAsync(session => session.StepOverAsync()), LauncherAction.StepOver);
+            _stepInto = NewButton(UiStrings.DebugStepInto, async () => await RunAsync(session => session.StepIntoAsync()), LauncherAction.StepInto);
+            _stepOut = NewButton(UiStrings.DebugStepOut, async () => await RunAsync(session => session.StepOutAsync()), LauncherAction.StepOut);
+            _stop = NewButton(UiStrings.DebugStop, Close, LauncherAction.StopDebug);
             var actions = NewButtons(_continue, _stepOver, _stepInto, _stepOut, _stop);
             actions.WrapContents = true;
             actions.Margin = new Padding(0, Pixels(8), 0, 0);

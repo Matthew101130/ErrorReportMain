@@ -100,8 +100,10 @@ namespace ErrorReportLauncher
             _locate.Click += (_, _) => LocateSelected();
             var copy = new Button { Text = UiStrings.CopyRawOutput, Enabled = failure.Output.Length > 0 };
             StyleButton(copy, height: Pixels(30));
+            copy.BindAction(LauncherAction.CopyOutput);
             copy.Click += (_, _) => CopyOutput(failure.Output);
             var close = new Button { Text = UiStrings.Close, DialogResult = DialogResult.Cancel };
+            close.BindAction(LauncherAction.CloseDetails);
             StyleButton(close, height: Pixels(30));
             var footer = NewButtons(close, _locate, copy);
             footer.FlowDirection = FlowDirection.RightToLeft;
@@ -309,6 +311,7 @@ namespace ErrorReportLauncher
 
         private void LocateSelected()
         {
+            this.RecordAction(LauncherAction.LocateCode);
             if (_locate.Enabled && CurrentDiagnostic?.GetFlowLine(_buildDirectory) is int line && _canLocate(line))
             {
                 SelectedSourceLine = line;

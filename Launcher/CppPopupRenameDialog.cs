@@ -54,6 +54,8 @@ namespace ErrorReportLauncher
             footer.Controls.Add(note, 0, 0);
             var apply = new Button { Text = UiStrings.RenameApply, DialogResult = DialogResult.OK };
             var cancel = new Button { Text = UiStrings.Cancel, DialogResult = DialogResult.Cancel };
+            apply.BindAction(LauncherAction.ApplyRename);
+            cancel.BindAction(LauncherAction.CancelRename);
             StyleButton(apply, primary: true, height: Pixels(30), horizontalPadding: Pixels(10));
             StyleButton(cancel, height: Pixels(30), horizontalPadding: Pixels(10));
             var buttons = NewButtons(apply, cancel);

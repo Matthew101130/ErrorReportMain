@@ -79,6 +79,7 @@ namespace ErrorReportLauncher
             var menu = new ToolStripMenuItem(UiStrings.ExecutableIcon);
             var choose = new ToolStripMenuItem(UiStrings.ChooseIco, null, (_, _) =>
             {
+                this.RecordAction(LauncherAction.ChooseExeIcon);
                 if (IconFile.Choose(this) is string icon && icon != _executableIcon)
                 {
                     _executableIcon = icon;
@@ -87,6 +88,7 @@ namespace ErrorReportLauncher
             });
             var reset = new ToolStripMenuItem(UiStrings.ResetExecutableIcon, null, (_, _) =>
             {
+                this.RecordAction(LauncherAction.ResetExeIcon);
                 _executableIcon = null;
                 MarkProjectChanged();
             });
@@ -116,6 +118,12 @@ namespace ErrorReportLauncher
             {
                 var item = new ToolStripMenuItem(label, null, (_, _) =>
                 {
+                    this.RecordAction(preference switch
+                    {
+                        LanguagePreference.SimplifiedChinese => LauncherAction.LanguageChinese,
+                        LanguagePreference.English => LauncherAction.LanguageEnglish,
+                        _ => LauncherAction.LanguageSystem,
+                    });
                     if (preference == UiLanguage.Preference) return;
                     if (UiLanguage.TrySavePreference(preference))
                     {
@@ -154,10 +162,11 @@ namespace ErrorReportLauncher
             var help = new ToolStripMenuItem(UiStrings.HelpMenu);
             var about = new ToolStripMenuItem(UiStrings.AboutMenuItem, null, (_, _) =>
             {
+                this.RecordAction(LauncherAction.About);
                 using Form dialog = CreateAboutDialog();
                 dialog.ShowDialog(this);
             });
-            var repository = new ToolStripMenuItem(UiStrings.OpenGitHubRepository, null, (_, _) => OpenProjectRepository(this))
+            var repository = new ToolStripMenuItem(UiStrings.OpenGitHubRepository, null, Command(LauncherAction.Repository, () => OpenProjectRepository(this)))
             {
                 ToolTipText = ProjectRepositoryUrl,
             };
@@ -195,10 +204,12 @@ namespace ErrorReportLauncher
                 card.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             }
             var heading = NewLabel(UiStrings.LauncherName);
+            heading.Name = "heading";
             heading.Font = new Font("Microsoft YaHei UI", 10F, FontStyle.Bold);
             heading.Margin = new Padding(0, 0, 0, Pixels(8));
             card.Controls.Add(heading, 0, 0);
             var description = NewLabel(UiStrings.LauncherDescription);
+            description.Name = "description";
             description.MaximumSize = new Size(Pixels(410), 0);
             description.Margin = new Padding(0, 0, 0, Pixels(10));
             card.Controls.Add(description, 0, 1);
@@ -207,14 +218,14 @@ namespace ErrorReportLauncher
             details.Margin = new Padding(0, 0, 0, Pixels(10));
             details.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             details.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            AddDetail(UiStrings.BuildVersion, LauncherVersion());
-            Label maintainers = AddDetail(UiStrings.Maintainers, "Matthew101130、AzureF-0131");
-            PelicanEasterEgg.Attach(maintainers, () => PelicanEasterEgg.Open(dialog));
-            AddDetail(UiStrings.License, "MIT");
-            AddDetail(UiStrings.Runtime, "Windows x64 · .NET Framework 4.8");
+            AddDetail("version", UiStrings.BuildVersion, LauncherVersion());
+            AddDetail("maintainers", UiStrings.Maintainers, "Matthew101130、AzureF-0131");
+            AddDetail("license", UiStrings.License, "MIT");
+            AddDetail("runtime", UiStrings.Runtime, "Windows x64 · .NET Framework 4.8");
             card.Controls.Add(details, 0, 2);
             var link = new LinkLabel
             {
+                Name = "repository",
                 Text = ProjectRepositoryUrl, AccessibleName = UiStrings.OpenGitHubRepository, AutoSize = true,
                 LinkColor = UseSystemColors ? SystemColors.HotTrack : Accent, Margin = new Padding(0),
             };
@@ -234,21 +245,23 @@ namespace ErrorReportLauncher
             int availableHeight = Screen.FromControl(this).WorkingArea.Height - Pixels(45);
             dialog.ClientSize = new Size(width, Math.Min(contentHeight, availableHeight));
             dialog.CancelButton = close;
+            Gestures.Attach(dialog);
             return dialog;
 
-            Label AddDetail(string title, string text)
+            void AddDetail(string name, string title, string text)
             {
                 int row = details.RowStyles.Count;
                 details.RowStyles.Add(new RowStyle(SizeType.AutoSize));
                 var caption = NewLabel(title);
+                caption.Name = name + "Caption";
                 caption.Margin = new Padding(0, Pixels(2), Pixels(14), Pixels(2));
                 caption.Anchor = AnchorStyles.Top | AnchorStyles.Left;
                 var value = NewLabel(text);
+                value.Name = name;
                 value.Margin = new Padding(0, Pixels(2), 0, Pixels(2));
                 value.MaximumSize = new Size(Pixels(338), 0);
                 details.Controls.Add(caption, 0, row);
                 details.Controls.Add(value, 1, row);
-                return value;
             }
         }
 

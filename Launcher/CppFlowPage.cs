@@ -186,6 +186,7 @@ namespace ErrorReportLauncher
             right.Controls.Add(_codeWarning, 0, 2);
             _clearCode.Text = UiStrings.ClearCode;
             StyleButton(_clearCode);
+            _clearCode.BindAction(LauncherAction.ClearCode);
             _clearCode.Click += (_, _) =>
             {
                 string warning = HasImportedSource
@@ -198,6 +199,7 @@ namespace ErrorReportLauncher
             };
             _restoreTemplate.Text = UiStrings.ResetTemplate;
             StyleButton(_restoreTemplate);
+            _restoreTemplate.BindAction(LauncherAction.RestoreTemplate);
             _restoreTemplate.Click += (_, _) =>
             {
                 string warning = HasImportedSource
@@ -208,7 +210,7 @@ namespace ErrorReportLauncher
                     RestoreTemplate();
                 }
             };
-            _exportPackage = NewButton(UiStrings.ExportCppPackage, ExportPackage);
+            _exportPackage = NewButton(UiStrings.ExportCppPackage, ExportPackage, LauncherAction.ExportPackage);
             right.Controls.Add(NewButtons(_exportPackage, _restoreTemplate, _clearCode), 0, 3);
 
             var content = _content = NewPanel(2);
@@ -230,11 +232,12 @@ namespace ErrorReportLauncher
             paths.SetColumnSpan(buildHeader, 3);
             _refresh.Text = UiStrings.ReloadSource;
             StyleButton(_refresh);
+            _refresh.BindAction(LauncherAction.RefreshSource);
             _refresh.Click += (_, _) => RefreshSource();
             AddPathRow(paths, 1, UiStrings.FlowSource, _source,
-                NewButtons(NewButton(UiStrings.ImportCppFile, SelectSource), _refresh));
+                NewButtons(NewButton(UiStrings.ImportCppFile, SelectSource, LauncherAction.ImportSource), _refresh));
             AddPathRow(paths, 2, UiStrings.CompilerPath, _compiler,
-                NewButtons(NewButton(UiStrings.ChooseFolder, SelectCompilerFolder), NewButton(UiStrings.ChooseGExe, SelectCompilerFile)));
+                NewButtons(NewButton(UiStrings.ChooseFolder, SelectCompilerFolder, LauncherAction.ChooseCompilerFolder), NewButton(UiStrings.ChooseGExe, SelectCompilerFile, LauncherAction.ChooseCompilerFile)));
 
             _compilerHint.ForeColor = MutedInk;
             _compilerHint.Margin = new Padding(3, 5, 3, 0);
@@ -244,12 +247,15 @@ namespace ErrorReportLauncher
 
             _probe.Text = UiStrings.TestToolchain;
             StyleButton(_probe);
+            _probe.BindAction(LauncherAction.TestCompiler);
             _probe.Click += async (_, _) => await RunCompilerAsync(testOnly: true);
             _debug.Text = UiStrings.DebugFlow;
             StyleButton(_debug);
+            _debug.BindAction(LauncherAction.DebugCpp);
             _debug.Click += async (_, _) => await RunCompilerAsync(testOnly: false, debug: true);
             _build.Text = UiStrings.BuildEXE;
             StyleButton(_build, primary: true);
+            _build.BindAction(LauncherAction.BuildCpp);
             _build.Click += async (_, _) => await RunCompilerAsync(testOnly: false);
             _compiler.TextChanged += (_, _) => UpdateActions();
 
@@ -259,7 +265,11 @@ namespace ErrorReportLauncher
 
             _details.Anchor = AnchorStyles.Left;
             _details.LinkColor = Accent;
-            _details.Click += (_, _) => ShowDetails();
+            _details.Click += (_, _) =>
+            {
+                this.RecordAction(LauncherAction.ShowDetails);
+                ShowDetails();
+            };
             root.Controls.Add(NewFooter(_status, _details, NewButtons(_probe, _debug, _build)), 0, 2);
             SetStatus(UiStrings.FlowEditorHint);
             Controls.Add(root);
@@ -315,8 +325,16 @@ namespace ErrorReportLauncher
 
         public void AddCodeMenuItems(ToolStripMenuItem menu)
         {
-            var undo = new ToolStripMenuItem(UiStrings.UndoCodeEdit, null, (_, _) => _template.Undo()) { Enabled = false };
-            var redo = new ToolStripMenuItem(UiStrings.RedoCodeEdit, null, (_, _) => _template.Redo()) { Enabled = false };
+            var undo = new ToolStripMenuItem(UiStrings.UndoCodeEdit, null, (_, _) =>
+            {
+                this.RecordAction(LauncherAction.UndoCode);
+                _template.Undo();
+            }) { Enabled = false };
+            var redo = new ToolStripMenuItem(UiStrings.RedoCodeEdit, null, (_, _) =>
+            {
+                this.RecordAction(LauncherAction.RedoCode);
+                _template.Redo();
+            }) { Enabled = false };
             menu.DropDownOpening += (_, _) =>
             {
                 bool editable = _template.Enabled && !_template.ReadOnly;
@@ -872,6 +890,7 @@ namespace ErrorReportLauncher
                 layout.Controls.Add(diagnostics, 0, 2);
             }
             var close = new Button { Text = UiStrings.Close, DialogResult = DialogResult.Cancel };
+            close.BindAction(LauncherAction.CloseDetails);
             StyleButton(close, primary: true, height: Pixels(30), horizontalPadding: Pixels(12));
             var footer = NewButtons(close);
             footer.FlowDirection = FlowDirection.RightToLeft;

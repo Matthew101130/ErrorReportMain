@@ -99,8 +99,9 @@ namespace ErrorReportLauncher
             _footer = NewButtons(_okButton, _cancelButton);
             _useSystemIcon.Text = UiStrings.UseSystemPopupIcon;
             StyleButton(_useSystemIcon);
+            _useSystemIcon.BindAction(LauncherAction.ResetPopupIcon);
             _useSystemIcon.Click += (_, _) => SetCustomIcon(null);
-            _customIconActions = NewButtons(NewButton(UiStrings.ChooseIco, ChooseCustomIcon), _useSystemIcon);
+            _customIconActions = NewButtons(NewButton(UiStrings.ChooseIco, ChooseCustomIcon, LauncherAction.ImportPopupIcon), _useSystemIcon);
             CreateControls();
             BuildLayout();
 
@@ -125,6 +126,9 @@ namespace ErrorReportLauncher
                 _functionCombo.Items.Add(option);
             }
             _functionCombo.DropDownStyle = ComboBoxStyle.DropDownList;
+            _functionCombo.SelectionChangeCommitted += (_, _) => this.RecordAction(LauncherAction.ChoosePopupType);
+            _customIcon.SelectionChangeCommitted += (_, _) => this.RecordAction(LauncherAction.ChoosePopupIcon);
+            _messageBoxButtonsCombo.SelectionChangeCommitted += (_, _) => this.RecordAction(LauncherAction.ChooseButtonSet);
             _functionCombo.SelectedIndexChanged += (_, _) => QueueParameterRows();
             _functionCombo.DropDownClosed += (_, _) => QueueParameterRows();
 
@@ -181,6 +185,9 @@ namespace ErrorReportLauncher
             _buttonsPanel.Margin = new Padding(0);
 
             string[] buttonLabels = { UiStrings.Ok, UiStrings.Cancel, UiStrings.Yes, UiStrings.No, UiStrings.Retry, UiStrings.Ignore, UiStrings.Abort, UiStrings.Continue };
+            var toggleActions = new[] { LauncherAction.ToggleOk, LauncherAction.ToggleCancel, LauncherAction.ToggleYes,
+                LauncherAction.ToggleNo, LauncherAction.ToggleRetry, LauncherAction.ToggleIgnore, LauncherAction.ToggleAbort,
+                LauncherAction.ToggleContinue };
             _buttonChecks = new CheckBox[buttonLabels.Length];
             for (int i = 0; i < buttonLabels.Length; i++)
             {
@@ -190,6 +197,7 @@ namespace ErrorReportLauncher
                     AutoSize = true,
                     Margin = new Padding(0, 2, 16, 2),
                 };
+                checkBox.BindAction(toggleActions[i]);
                 checkBox.CheckedChanged += (_, _) => UpdatePreview();
                 _buttonsPanel.Controls.Add(checkBox);
                 _buttonChecks[i] = checkBox;
@@ -213,6 +221,8 @@ namespace ErrorReportLauncher
             }
             _customIcon.SelectedIndexChanged += (_, _) => UpdatePreview();
             _messageBoxButtonsCombo.SelectedIndexChanged += (_, _) => UpdatePreview();
+            _messageBoxHelp.BindAction(LauncherAction.ToggleHelp);
+            _hideClose.BindAction(LauncherAction.ToggleClose);
             _messageBoxHelp.CheckedChanged += (_, _) => UpdatePreview();
             _hideClose.CheckedChanged += (_, _) => UpdatePreview();
 
@@ -227,6 +237,7 @@ namespace ErrorReportLauncher
             _browseButton.Width = 36;
             _browseButton.Height = 25;
             _browseButton.Margin = new Padding(0, 4, 0, 4);
+            _browseButton.BindAction(LauncherAction.BrowseLogs);
             _browseButton.Click += (_, _) => BrowseLogFolder();
             var browseTip = new ToolTip();
             browseTip.SetToolTip(_browseButton, UiStrings.ChooseLogFolder);
@@ -241,6 +252,8 @@ namespace ErrorReportLauncher
                 _useRuntimeFolder,
                 UiStrings.RuntimeLogDisablesFolderExplanation
                 + UiStrings.SelectedLogFolderExplanation);
+            _useRuntimeFolder.Click += (_, _) => this.RecordAction(_useRuntimeFolder.Checked
+                ? LauncherAction.LogsBesideExe : LauncherAction.LogsInFolder);
             _useRuntimeFolder.CheckedChanged += (_, _) => UpdateLogFolderEnabledState();
             UpdateLogFolderEnabledState();
 
@@ -248,6 +261,7 @@ namespace ErrorReportLauncher
             _generateButton.Width = 120;
             _generateButton.Height = 32;
             _generateButton.Margin = new Padding(0, 0, 12, 0);
+            _generateButton.BindAction(LauncherAction.GenerateExe);
             _generateButton.Click += (_, _) => GenerateExecutable();
 
             _statusLabel.AutoSize = false;
@@ -259,6 +273,8 @@ namespace ErrorReportLauncher
             _statusLabel.Margin = new Padding(0, 4, 0, 0);
 
             _okButton.Text = UiStrings.Ok;
+            _okButton.BindAction(LauncherAction.ConfirmPopup);
+            _cancelButton.BindAction(LauncherAction.CancelPopup);
             StyleButton(_okButton, primary: true, horizontalPadding: 18);
             _okButton.Click += (_, _) => ConfirmEdit();
 

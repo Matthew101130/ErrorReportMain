@@ -1,63 +1,115 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Net.Sockets;
 using System.Security;
 using System.Security.Cryptography;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace ErrorReportLauncher
 {
-    internal static class PelicanEasterEgg
+    internal sealed class PelicanEasterEgg
     {
-        private const int ClicksToOpen = 5;
+        private const int SequenceLength = 5;
         private const int MaxClickGapMilliseconds = 1500;
+        private const int SaltLength = 16;
+        private const int Iterations = 25000;
         private const int IvLength = 16;
         private const int TagLength = 32;
         private const string ResourceName = "ErrorReportLauncher.Assets.PelicanPage.bin";
 
-        // Offline playback requires the key in the launcher. This protects the stored resource, not the key from reverse engineering.
-        private const string BundleKey = "VlZlAj4cRLRFB/DtjxJpsmIcAH91sReoIOoU6oWh/F4bU/4Cnhb2X2k9Ns3ZHzpBJkorDm8LC9h9oDtyCnUOqQ==";
+        // One session per project window. Only explicit commands and static About controls participate.
+        private readonly Stopwatch _interval = new Stopwatch();
+        private readonly Queue<string> _actions = new Queue<string>(SequenceLength);
+        private readonly Lazy<byte[]> _resource = new Lazy<byte[]>(ReadResource);
+        private int _generation;
+        private bool _checking;
+        private (Form Owner, Action<byte[]>? Open)? _pending;
 
-        public static void Attach(Label label, Action open)
+        public void Attach(Form dialog, Action<byte[]>? open = null)
         {
-            var interval = new Stopwatch();
-            int count = 0;
+            Track(dialog);
+            dialog.Deactivate += (_, _) => Reset();
+            dialog.FormClosed += (_, _) => Reset();
 
-            void Reset()
+            void Track(Control control)
             {
-                count = 0;
-                interval.Reset();
+                control.MouseUp += OnMouseUp;
+                foreach (Control child in control.Controls) Track(child);
             }
 
-            label.MouseLeave += (_, _) => Reset();
-            label.MouseUp += (_, e) =>
+            void OnMouseUp(object sender, MouseEventArgs e)
             {
-                if (e.Button != MouseButtons.Left || !label.ClientRectangle.Contains(e.Location))
+                var control = (Control)sender;
+                if (e.Button != MouseButtons.Left || !control.ClientRectangle.Contains(e.Location))
                 {
                     Reset();
                     return;
                 }
-                if (interval.ElapsedMilliseconds > MaxClickGapMilliseconds)
-                {
-                    count = 0;
-                }
-                interval.Restart();
-                if (++count == ClicksToOpen)
-                {
-                    Reset();
-                    open();
-                }
-            };
+                Record(dialog, control.Name.Length == 0 ? "background" : control.Name, open);
+            }
         }
 
-        public static void Open(IWin32Window owner)
+        private void Reset()
+        {
+            _actions.Clear();
+            _interval.Reset();
+            _pending = null;
+            _generation++;
+        }
+
+        public void Record(Form owner, string action, Action<byte[]>? open = null)
+        {
+            if (_interval.ElapsedMilliseconds > MaxClickGapMilliseconds) Reset();
+            _interval.Restart();
+            if (_actions.Count == SequenceLength) _actions.Dequeue();
+            _actions.Enqueue(action);
+            if (_actions.Count < SequenceLength) return;
+
+            // A burst of commands must not queue unbounded key derivations on the thread pool.
+            _pending = (owner, open);
+            if (!_checking) CheckSequence();
+        }
+
+        private async void CheckSequence()
+        {
+            _checking = true;
+            try
+            {
+                while (_pending is { } pending)
+                {
+                    _pending = null;
+                    string sequence = string.Join("\n", _actions);
+                    int attempt = _generation;
+                    byte[]? html = await Task.Run(() => TryDecrypt(_resource.Value, sequence));
+                    if (html == null) continue;
+                    if (attempt != _generation || pending.Owner.IsDisposed)
+                    {
+                        Array.Clear(html, 0, html.Length);
+                        continue;
+                    }
+                    Reset();
+                    if (pending.Open != null) pending.Open(html);
+                    else Open(pending.Owner, html);
+                }
+            }
+            catch (Exception error) when (error is IOException || error is CryptographicException || error is SecurityException)
+            {
+                // A damaged optional resource must not interrupt ordinary launcher commands.
+                Reset();
+            }
+            finally { _checking = false; }
+        }
+
+        private static void Open(IWin32Window owner, byte[] html)
         {
             OneTimeBrowserPage? page = null;
             try
             {
-                page = new OneTimeBrowserPage(Decrypt(ReadResource()), TimeSpan.FromSeconds(45));
+                page = new OneTimeBrowserPage(html, TimeSpan.FromSeconds(45));
                 using Process? browser = Process.Start(new ProcessStartInfo(page.Address.AbsoluteUri) { UseShellExecute = true });
             }
             catch (Exception error) when (error is IOException || error is UnauthorizedAccessException || error is SecurityException ||
@@ -77,20 +129,35 @@ namespace ErrorReportLauncher
             return buffer.ToArray();
         }
 
-        // The resource is an IV, AES-256-CBC ciphertext, then HMAC-SHA256 over the IV and ciphertext.
-        private static byte[] Decrypt(byte[] payload)
+        // Puzzle format: salt | IV | AES-256-CBC ciphertext | HMAC-SHA256 over all preceding bytes.
+        // A short gesture can be guessed offline. Never use this for sensitive data.
+        private static byte[]? TryDecrypt(byte[] payload, string sequence)
         {
-            int cipherLength = payload.Length - IvLength - TagLength;
+            const int cipherOffset = SaltLength + IvLength;
+            int cipherLength = payload.Length - cipherOffset - TagLength;
             if (cipherLength < IvLength || cipherLength % IvLength != 0)
             {
                 throw new CryptographicException("Invalid page resource length.");
             }
 
-            byte[] keys = Convert.FromBase64String(BundleKey);
-            var encryptionKey = new byte[32];
-            var authenticationKey = new byte[32];
-            Buffer.BlockCopy(keys, 0, encryptionKey, 0, encryptionKey.Length);
-            Buffer.BlockCopy(keys, encryptionKey.Length, authenticationKey, 0, authenticationKey.Length);
+            var salt = new byte[SaltLength];
+            Buffer.BlockCopy(payload, 0, salt, 0, salt.Length);
+            using var keys = new Rfc2898DeriveBytes(sequence, salt, Iterations, HashAlgorithmName.SHA256);
+            byte[] encryptionKey = keys.GetBytes(32);
+            byte[] authenticationKey = keys.GetBytes(32);
+            try
+            {
+                return AuthenticateAndDecrypt(payload, cipherLength, encryptionKey, authenticationKey);
+            }
+            finally
+            {
+                Array.Clear(encryptionKey, 0, encryptionKey.Length);
+                Array.Clear(authenticationKey, 0, authenticationKey.Length);
+            }
+        }
+
+        private static byte[]? AuthenticateAndDecrypt(byte[] payload, int cipherLength, byte[] encryptionKey, byte[] authenticationKey)
+        {
             int tagOffset = payload.Length - TagLength;
             using var hmac = new HMACSHA256(authenticationKey);
             byte[] expected = hmac.ComputeHash(payload, 0, tagOffset);
@@ -99,18 +166,15 @@ namespace ErrorReportLauncher
             {
                 difference |= payload[tagOffset + index] ^ expected[index];
             }
-            if (difference != 0)
-            {
-                throw new CryptographicException("Invalid page resource authentication tag.");
-            }
+            if (difference != 0) return null;
 
             using Aes aes = Aes.Create();
             aes.Mode = CipherMode.CBC;
             aes.Padding = PaddingMode.PKCS7;
             var iv = new byte[IvLength];
-            Buffer.BlockCopy(payload, 0, iv, 0, IvLength);
+            Buffer.BlockCopy(payload, SaltLength, iv, 0, IvLength);
             using ICryptoTransform decryptor = aes.CreateDecryptor(encryptionKey, iv);
-            return decryptor.TransformFinalBlock(payload, IvLength, cipherLength);
+            return decryptor.TransformFinalBlock(payload, SaltLength + IvLength, cipherLength);
         }
     }
 }
