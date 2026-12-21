@@ -14,8 +14,7 @@ namespace ErrorReportLauncher
         ToggleHelp, ToggleClose, ConfirmPopup, CancelPopup, ApplyRename, CancelRename,
         UndoCode, RedoCode, ImportSource, RefreshSource, RestoreTemplate, ClearCode, ExportPackage,
         ChooseCompilerFolder, ChooseCompilerFile, TestCompiler, BuildCpp, DebugCpp, ShowDetails,
-        ContinueDebug, StepOver, StepInto, StepOut, StopDebug, LocateCode, CopyOutput, CloseDetails,
-        ReplacePopups, CompareProjects, OpenPlaybackLog, EditLongSource, EditWave, ComposeChime, LookupError, ConvertUnit
+        ContinueDebug, StepOver, StepInto, StepOut, StopDebug, LocateCode, CopyOutput, CloseDetails
     }
 
     internal static class LauncherActionExtensions
